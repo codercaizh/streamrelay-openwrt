@@ -33,7 +33,7 @@ Allow the receiver to reach the source’s UDP port. Keep the receiver’s HTTP 
 | Shared key | Must match on both routers. Keep it out of screenshots and public configs. |
 | Local HTTP port | The port the player uses to reach the receiver. |
 | Startup delay / Receive and send buffers | Startup delay lets the receiver build a small reserve; the buffer settings cap queue sizes. |
-| Automatic tuning / Retune | Selects KCP parameters, then tests with 10 MB. At 50 or 100 Mbps it retests with 50 or 100 MB, respectively. The upload limit is the final measurement plus 20%. Retuning waits for playback to finish. |
+| Automatic tuning / Retune | Chooses transport settings and the upload limit automatically. Retune after a network change. |
 | Maximum upload speed | Manual send limit. Retransmissions and parity packets count against the bandwidth budget. |
 | FEC / MTU / Windows / Retransmission | Control redundancy, packet size, data in flight, and when to resend. Start with automatic tuning. |
 
