@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+> **这是 SRT 实验分支。** 请按 [SRT 并行安装说明](docs/srt-experiment.md) 操作。下方的标准 APK/IPK 安装说明只适用于正式 KCP 分支。
+
 StreamRelay 是面向 OpenWrt 的 **HTTP MPEG-TS 直播转发器**，用于两地公网链路存在突发丢包、播放器频繁耗尽缓冲的场景，例如有权转发的 IPTV。服务端读取 M3U 节目单，经加密的 KCP/UDP 隧道发送媒体；客户端在局域网提供 HTTP 节目单和播放地址。不提供频道，也不转码。
 
 **RTP/UDP 组播源推荐搭配 [rtp2http](https://github.com/oskar456/rtp2httpd)**，先在源端转成 HTTP；已有 HTTP MPEG-TS 源则可直接接入。
@@ -46,7 +48,3 @@ StreamRelay 是面向 OpenWrt 的 **HTTP MPEG-TS 直播转发器**，用于两�
 | ![客户端界面](docs/screenshots/receiver.png) | ![服务端界面](docs/screenshots/source.png) |
 
 项目代码采用 [MIT 许可](LICENSE)。[第三方许可](THIRD_PARTY_NOTICES.md)。
-
-## SRT 实验版
-
-本分支只用于 [SRT 并行测试](docs/srt-experiment.md)，不会替换现网 KCP 服务。

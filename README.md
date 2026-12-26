@@ -2,6 +2,8 @@
 
 [简体中文](README.zh-CN.md)
 
+> **Experimental branch:** [Build and install the isolated SRT edition](docs/srt-experiment.md). The standard APK/IPK instructions below apply to the production KCP branch only.
+
 StreamRelay is an **HTTP MPEG-TS live-stream relay for OpenWrt**. It targets burst loss between sites that drains a player’s buffer and stalls live streams, including IPTV you are authorized to relay. The source reads an M3U playlist and sends media over an encrypted KCP/UDP tunnel. The receiver serves a local HTTP playlist and stream URLs. It supplies no channels and does not transcode.
 
 **For RTP/UDP multicast, use [rtp2http](https://github.com/oskar456/rtp2httpd)** to convert multicast to HTTP at the source. Existing HTTP MPEG-TS feeds can be used directly.
@@ -46,7 +48,3 @@ Allow the receiver to reach the source’s UDP port. Keep the receiver’s HTTP 
 | ![Receiver in LuCI](docs/screenshots/receiver.png) | ![Source in LuCI](docs/screenshots/source.png) |
 
 [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
-
-## SRT experiment
-
-This branch is the isolated [SRT lab edition](docs/srt-experiment.md), not a KCP firmware update.
