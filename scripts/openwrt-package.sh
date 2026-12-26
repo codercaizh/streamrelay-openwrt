@@ -21,6 +21,12 @@ esac
 [[ "$(uname -sm)" == "Linux x86_64" ]] || { echo 'SDK requires x86_64 Linux' >&2; exit 64; }
 [[ "$(id -u)" != 0 ]] || { echo 'Run OpenWrt SDK as a non-root user' >&2; exit 64; }
 src=$(cd "$(dirname "$0")/.." && pwd)
+# The shipped runtime notices match this Rust distribution, not arbitrary
+# versions of the self-contained musl runtime.
+if [[ "$(cd "$src" && rustc --version --verbose | sed -n 's/^commit-hash: //p')" != 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf ]]; then
+  echo 'Use official Rust 1.100.1 or update the bundled runtime notices' >&2
+  exit 1
+fi
 mkdir -p "$2"
 out=$(cd "$2" && pwd)
 tmp=$(mktemp -d "${RUNNER_TEMP:-/tmp}/streamrelay-sdk.XXXXXX")
