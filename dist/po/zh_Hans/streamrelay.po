@@ -1,0 +1,682 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: StreamRelay\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+
+
+
+
+msgid "%s (configured: %s)"
+msgstr "%s（原始值：%s）"
+
+msgid "0 + 0 disables FEC."
+msgstr "0 + 0 关闭。"
+
+msgid "0 disables fast retransmit."
+msgstr "0 关闭快速重传。"
+
+msgid "0 disables it."
+msgstr "0 为关闭。"
+
+msgid "0 relays directly."
+msgstr "0 为直接转发。"
+
+msgid "64 hexadecimal characters"
+msgstr "64 个十六进制字符"
+
+msgid "About 60 seconds"
+msgstr "约 60 秒"
+
+msgid "Accepts a hostname, IPv4 or IPv6."
+msgstr "支持域名、IPv4 或 IPv6。"
+
+msgid "Action failed. Check the configuration."
+msgstr "操作未执行，请检查配置。"
+
+msgid "Adaptive"
+msgstr "自适应"
+
+msgid "Advanced settings"
+msgstr "高级设置"
+
+msgid "Application buffer"
+msgstr "应用缓存"
+
+msgid "Applies to new sessions"
+msgstr "新会话生效"
+
+msgid "Automatic tuning"
+msgstr "自动协商"
+
+
+msgid "Collecting samples"
+msgstr "正在采样"
+
+msgid "Configuration revision"
+msgstr "配置版本"
+
+
+
+
+msgid "Could not read status"
+msgstr "状态读取失败"
+
+msgid "Cumulative PCR lag"
+msgstr "PCR 累计落后"
+
+msgid "Direct relay"
+msgstr "直接转发"
+
+msgid "Disable KCP congestion window"
+msgstr "禁用 KCP 拥塞窗口"
+
+msgid "Disabled"
+msgstr "未启用"
+
+
+msgid "Enable service"
+msgstr "启用服务"
+
+msgid "Enter a full HTTP(S) URL."
+msgstr "请输入完整 HTTP(S) 地址。"
+
+msgid "Estimated from the program clock and HTTP delivery. The solid line shows the current value; the dashed line shows the lowest value over about 2 seconds."
+msgstr "按节目时钟和 HTTP 交付估算。实线为当前值，虚线为约 2 秒内最低值。"
+
+msgid "Existing KCP settings retained"
+msgstr "KCP 参数沿用原值"
+
+msgid "FEC data shards"
+msgstr "FEC 数据分片"
+
+msgid "FEC parity shards"
+msgstr "FEC 冗余分片"
+
+msgid "Fast / timeout retransmissions"
+msgstr "快速 / 超时重传"
+
+msgid "Fast retransmit threshold"
+msgstr "快速重传阈值"
+
+msgid "Fixed"
+msgstr "固定"
+
+msgid "HTTP delivered"
+msgstr "HTTP 交付"
+
+msgid "Hardware acceleration not confirmed"
+msgstr "硬件指令未确认"
+
+
+msgid "Invalid configuration"
+msgstr "配置无效"
+
+msgid "KCP retransmission throughput"
+msgstr "KCP 重传带宽"
+
+msgid "KCP settings selected"
+msgstr "KCP 参数已选定"
+
+
+msgid "The saved key is shown to administrators. Use the same key on both routers. Changes take effect after saving and applying."
+msgstr "管理员可查看已保存的密钥。两台路由器必须使用同一密钥，修改后保存并应用才会生效。"
+
+msgid "Live revision"
+msgstr "直播版本"
+
+msgid "Live stream monitoring"
+msgstr "本次直播监控"
+
+msgid "Local HTTP port"
+msgstr "本地监听端口"
+
+msgid "Low-latency mode"
+msgstr "低延迟模式"
+
+msgid "MTU (bytes)"
+msgstr "MTU（字节）"
+
+
+msgid "Minimum retransmission timeout (ms)"
+msgstr "最小重传超时（毫秒）"
+
+msgid "Negotiable settings"
+msgstr "可协商参数"
+
+msgid "Net video throughput"
+msgstr "净视频流量"
+
+msgid "No data"
+msgstr "暂无数据"
+
+msgid "No live sample"
+msgstr "无实时采样"
+
+msgid "No program clock"
+msgstr "暂无节目时钟"
+
+msgid "No runtime logs."
+msgstr "暂无运行日志。"
+
+msgid "Not confirmed"
+msgstr "未确认"
+
+msgid "Off"
+msgstr "关闭"
+
+msgid "Offline"
+msgstr "离线"
+
+msgid "Oldest unacknowledged segment"
+msgstr "最早未确认段"
+
+msgid "On"
+msgstr "开启"
+
+msgid "Out-of-order segments awaiting delivery"
+msgstr "等待补齐的乱序段"
+
+
+msgid "Ready"
+msgstr "已就绪"
+
+msgid "Receive buffer limit (MiB)"
+msgstr "接收缓存上限（MiB）"
+
+msgid "Receive window (packets)"
+msgstr "接收窗口（包）"
+
+msgid "StreamRelay receiver role"
+msgstr "客户端"
+
+msgid "Receiver settings"
+msgstr "客户端设置"
+
+msgid "Role"
+msgstr "运行角色"
+
+msgid "Running"
+msgstr "运行中"
+
+msgid "Runtime log"
+msgstr "运行日志"
+
+msgid "Sampling"
+msgstr "采样中"
+
+msgid "Send buffer limit (MiB)"
+msgstr "发送缓存上限（MiB）"
+
+msgid "Send window (packets)"
+msgstr "发送窗口（包）"
+
+msgid "Send window use"
+msgstr "发送窗口占用"
+
+msgid "Session UDP received"
+msgstr "会话接收 UDP"
+
+msgid "Session UDP sent"
+msgstr "会话发送 UDP"
+
+msgid "Set both to 0 to disable FEC, or use at least 2 + 1."
+msgstr "关闭时两项填 0，启用时至少填 2 + 1。"
+
+msgid "Settings"
+msgstr "设置"
+
+msgid "Shared key"
+msgstr "共享密钥"
+
+msgid "Smoothed RTT / current RTO"
+msgstr "平滑 RTT / 当前 RTO"
+
+msgid "StreamRelay source role"
+msgstr "服务端"
+
+msgid "Source KCP port"
+msgstr "服务端的 KCP 端口"
+
+msgid "Source address"
+msgstr "服务端地址"
+
+msgid "Source settings"
+msgstr "服务端设置"
+
+msgid "Source windows"
+msgstr "服务端窗口"
+
+msgid "Start"
+msgstr "启动"
+
+msgid "Startup buffer"
+msgstr "起播预缓冲"
+
+msgid "Startup buffer disabled"
+msgstr "起播缓冲关闭"
+
+msgid "Startup delay (ms)"
+msgstr "起播预延迟（毫秒）"
+
+msgid "Stop"
+msgstr "停止"
+
+
+
+msgid "StreamRelay overview"
+msgstr "视频流转发器概览"
+
+msgid "Streaming"
+msgstr "正在传输"
+
+msgid "Synchronized"
+msgstr "已同步"
+
+msgid "The effective minimum is 10 ms."
+msgstr "最低生效值 10 ms。"
+
+msgid "The key must contain exactly 64 hexadecimal characters."
+msgstr "共享密钥必须是 64 个十六进制字符。"
+
+msgid "The key was not saved."
+msgstr "密钥没有保存。"
+
+msgid "This account cannot manage the shared key."
+msgstr "当前账号没有密钥管理权限。"
+
+msgid "This will interrupt playback. Continue?"
+msgstr "此操作会中断播放。确定继续？"
+
+msgid "Time since HTTP delivery"
+msgstr "距上次 HTTP 交付"
+
+msgid "Too few samples; using startup settings"
+msgstr "样本不足，继续使用启动时的参数"
+
+msgid "Transport details"
+msgstr "传输详情"
+
+msgid "Transport status"
+msgstr "传输状态"
+
+msgid "Tuning"
+msgstr "协商中"
+
+msgid "Tuning failed"
+msgstr "协商未成功"
+
+msgid "Tuning · %s / %s rounds completed"
+msgstr "协商中 · 已完成 %s / %s 轮"
+
+msgid "UDP listen port"
+msgstr "监听UDP端口"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "Update interval (ms)"
+msgstr "更新间隔（毫秒）"
+
+msgid "Upstream M3U URL"
+msgstr "上游 M3U 地址"
+
+msgid "Upstream read"
+msgstr "上游读取"
+
+msgid "Using %s (no new result)"
+msgstr "使用 %s（未测得新值）"
+
+msgid "Video sent"
+msgstr "视频发送"
+
+msgid "Waiting for PCR"
+msgstr "等待 PCR"
+
+msgid "Waiting for a player"
+msgstr "等待播放"
+
+msgid "Waiting for playback"
+msgstr "待播放"
+
+msgid "Waiting for program clock"
+msgstr "等待节目时钟"
+
+msgid "Pending tuning · waiting for receiver"
+msgstr "待协商 · 等待客户端连接"
+
+msgid "Waiting for sample"
+msgstr "等待采样"
+
+msgid "Waiting to sync"
+msgstr "等待同步"
+
+msgid "Window disabled"
+msgstr "窗口关闭"
+
+msgid "XMLTV URL (optional)"
+msgstr "XMLTV 地址（可选）"
+
+
+
+msgid "StreamRelay"
+msgstr "视频流转发器"
+
+
+msgid "Waiting for live telemetry."
+msgstr "正在等待实时监控数据。"
+
+msgid "Generate random key"
+msgstr "生成随机密钥"
+
+msgid "Could not generate a key securely in this browser. Enter a key manually."
+msgstr "当前浏览器无法安全生成密钥，请手动输入。"
+
+
+
+msgid "StreamRelay running"
+msgstr "运行中"
+
+msgid "StreamRelay not started"
+msgstr "未启动"
+
+msgid "Relay role: %s"
+msgstr "角色：%s"
+
+msgid "StreamRelay connection up"
+msgstr "已连接"
+
+msgid "StreamRelay connection down"
+msgstr "未连接"
+
+msgid "StreamRelay no heartbeat"
+msgstr "无"
+
+msgid "Last heartbeat: %s"
+msgstr "上次心跳：%s"
+
+msgid "CPU:%s · Memory:%s"
+msgstr "CPU:%s · 内存:%s"
+
+msgid "Pending tuning"
+msgstr "待协商"
+
+msgid "Read this session: %s"
+msgstr "本次读取：%s"
+
+msgid "Minimum RTO %s · Update interval %s"
+msgstr "最小 RTO %s · 更新间隔 %s"
+
+msgid "Session total: %s, including KCP headers"
+msgstr "本次累计：%s（含 KCP 头部）"
+
+msgid "%s / %s retransmissions"
+msgstr "%s / %s 次"
+
+msgid "Session total · Fast retransmit threshold %s"
+msgstr "本次累计 · 快速重传阈值 %s"
+
+msgid "In use: %s / %s segments · Configured: %s · Peak: %s"
+msgstr "占用 %s / %s 段 · 配置 %s · 峰值 %s"
+
+msgid "%s packets"
+msgstr "%s 包"
+
+msgid "Local send failures: %s packets"
+msgstr "本机发送失败：%s 包"
+
+msgid "Peak %s · Queued or unacknowledged: %s segments"
+msgstr "峰值 %s · 排队或未确认 %s 段"
+
+msgid "PCR PID %s · Excludes player buffering"
+msgstr "PCR PID %s · 不含播放器缓冲"
+
+msgid "Longest gap this session: %s"
+msgstr "本次最长间隔：%s"
+
+msgid "Session %s"
+msgstr "会话 %s"
+
+msgid "About %s until playback starts"
+msgstr "约 %s 后起播"
+
+msgid "Buffered %s"
+msgstr "已缓冲 %s"
+
+msgid "Startup wait %s"
+msgstr "起播等待 %s"
+
+msgid "Startup setting %s"
+msgstr "起播设置 %s"
+
+msgid "%s remaining (estimated)"
+msgstr "%s 剩余（估算）"
+
+msgid "%s segments"
+msgstr "%s 段"
+
+msgid "Sampled peak %s · Receive window %s"
+msgstr "采样峰值 %s · 接收窗口 %s"
+
+msgid "Authority DNS queries %s · Successful reconnects %s"
+msgstr "权威查询 %s · 重连成功 %s"
+
+msgid "Total %s"
+msgstr "累计 %s"
+
+msgid "Estimated remaining %s"
+msgstr "剩余估算 %s"
+
+msgid "Delivered %s"
+msgstr "已交付 %s"
+
+msgid "Limit %s MiB · Session peak %s"
+msgstr "上限 %s MiB · 本次峰值 %s"
+
+msgid "Current channel %s"
+msgstr "当前频道 %s"
+
+msgid "Server listening on %s"
+msgstr "服务端正在监听 %s"
+
+msgid "Client listening on %s"
+msgstr "客户端正在监听 %s"
+
+msgid "Playlist loaded: %s channels"
+msgstr "已加载播放列表：%s 个频道"
+
+msgid "Stream started · %s"
+msgstr "直播流开始 · %s"
+
+msgid "Stream ended · %s · %s bytes · %s"
+msgstr "直播流结束 · %s · %s 字节 · %s"
+
+msgid "Playlist unavailable; keeping the previous catalog"
+msgstr "播放列表暂不可用，保留上一次列表"
+
+msgid "Reconnected using authoritative DNS"
+msgstr "使用权威 DNS 重连成功"
+
+msgid "Startup failed: the port is already in use"
+msgstr "启动失败：监听端口已被占用"
+
+msgid "Tuning timed out; retaining the previous settings"
+msgstr "协商超时，继续使用原参数"
+
+msgid "Tuning gave no valid result; retaining the previous settings"
+msgstr "协商未取得有效结果，继续使用原参数"
+
+msgid "Too few KCP samples; retaining the previous settings"
+msgstr "KCP 样本不足，继续使用原参数"
+
+msgid "KCP round %s / %s did not complete"
+msgstr "KCP 第 %s / %s 轮未完成"
+
+msgid "KCP round %s / %s complete · delivered %s Mbps · RTT %s ms · longest ACK gap %s ms"
+msgstr "KCP 第 %s / %s 轮完成 · 交付 %s Mbps · RTT %s ms · 最大 ACK 间隔 %s ms"
+
+msgid "KCP round %s / %s started · MTU %s · windows %s · RTO %s ms · FEC %s"
+msgstr "KCP 第 %s / %s 轮开始 · MTU %s · 窗口 %s · RTO %s ms · FEC %s"
+
+msgid "KCP tuning complete · MTU %s · windows %s · RTO %s ms · FEC %s"
+msgstr "KCP 协商完成 · MTU %s · 窗口 %s · RTO %s ms · FEC %s"
+
+msgid "Passed"
+msgstr "达标"
+
+msgid "replaced by another stream"
+msgstr "被新直播流替换"
+
+msgid "ACK timeout"
+msgstr "ACK 超时"
+
+msgid "heartbeat timeout"
+msgstr "心跳超时"
+
+msgid "media timeout"
+msgstr "媒体数据超时"
+
+msgid "upstream ended"
+msgstr "上游结束"
+
+msgid "upstream read error"
+msgstr "上游读取失败"
+
+msgid "upstream reader ended"
+msgstr "上游读取已结束"
+
+msgid "Server connection failed"
+msgstr "连接失败"
+
+msgid "Connection to %s failed: the server address could not be resolved."
+msgstr "连接 %s 失败：无法解析服务端地址。"
+
+msgid "Connection to %s failed: no authenticated reply. Check the address, UDP port, firewall and shared key."
+msgstr "连接 %s 失败：未收到通过认证的响应。请检查地址、UDP 端口、防火墙和共享密钥。"
+
+msgid "Connection to %s restored."
+msgstr "连接 %s 已恢复。"
+
+msgid "Retune"
+msgstr "重新协商"
+
+msgid "Retune requested; current settings are retained while waiting."
+msgstr "已请求重新协商，等待期间保留现有参数。"
+
+msgid "Retune queued · waiting for idle playback and receiver"
+msgstr "已排队重新协商 · 等待播放结束和客户端探测"
+
+msgid "Could not queue retune. Check that automatic tuning is enabled and the server is running."
+msgstr "无法发起重新协商。请确认服务端正在运行且已启用自动协商。"
+
+msgid "MTU %s · send/receive windows %s/%s · interval %s ms · fast resend %s · min RTO %s ms · FEC %s+%s · low latency %s · congestion window %s"
+msgstr "MTU %s · 发送/接收窗口 %s/%s · 更新间隔 %s ms · 快速重传阈值 %s · 最小 RTO %s ms · FEC %s+%s · 低延迟模式 %s · 拥塞窗口 %s"
+
+msgid "Probe completed"
+msgstr "探测完成"
+
+msgid "Probe did not complete"
+msgstr "探测未完成"
+
+msgid "Initial client transport synchronized: %s"
+msgstr "客户端首次同步传输参数：%s"
+
+msgid "New server transport settings received; applies to new streams: %s"
+msgstr "客户端收到服务端新参数，新流生效：%s"
+
+msgid "Live stream using client transport: %s"
+msgstr "当前直播流使用的客户端参数：%s"
+
+msgid "Received invalid transport settings; retaining the last accepted settings."
+msgstr "收到无效传输参数，继续使用上次确认的参数。"
+
+msgid "Server transport settings loaded: %s"
+msgstr "服务端已加载传输参数：%s"
+
+msgid "Server transport settings changed; applies to new streams: %s"
+msgstr "服务端传输参数已修改，新流生效：%s"
+
+msgid "Server transport settings are invalid; retaining the previous settings."
+msgstr "服务端传输参数无效，保留原参数。"
+
+msgid "Server started administrator-requested retuning."
+msgstr "服务端已开始管理员请求的重新协商。"
+
+msgid "Server started automatic tuning."
+msgstr "服务端已发起自动协商。"
+
+msgid "Server tuning timed out; previous settings retained."
+msgstr "服务端协商超时，保留原参数。"
+
+msgid "Server tuning had insufficient samples; previous settings retained."
+msgstr "服务端协商样本不足，保留原参数。"
+
+msgid "Client started the probes requested by the server."
+msgstr "客户端开始执行服务端发起的协商探测。"
+
+msgid "Client KCP probe · %s bytes · %s · %s"
+msgstr "客户端 KCP 探测 · 本轮 %s 字节 · %s · %s"
+
+msgid "Server ended the probe exchange; the client will check the selected settings."
+msgstr "服务端已结束探测，客户端将核对选定参数。"
+
+msgid "Client probe exchange interrupted; current settings remain in use."
+msgstr "客户端探测中断，继续使用现有参数。"
+
+msgid "Waiting for client · maximum upload speed %s Mbps"
+msgstr "等待客户端连接 · 当前最大上行速度 %s Mbps"
+
+msgid "Automatic tuning disabled · maximum upload speed %s Mbps"
+msgstr "自动协商已关闭 · 当前最大上行速度 %s Mbps"
+
+msgid "Server tuning completed · maximum upload speed %s Mbps · %s"
+msgstr "服务端协商完成 · 最大上行速度 %s Mbps · %s"
+
+msgid "KCP tuning · %s / %s rounds completed"
+msgstr "KCP 协商中 · 已完成 %s / %s 轮"
+
+msgid "KCP tuning complete · peak delivery %s Mbps"
+msgstr "KCP 协商完成 · 最高交付速度 %s Mbps"
+
+msgid "Maximum upload speed / KCP delivery"
+msgstr "最大上行速度 / KCP 交付"
+
+msgid "Actual upload %s Mbps · Send failures %s"
+msgstr "实际上行 %s Mbps · 发送失败 %s"
+
+msgid "Maximum upload speed (Mbps)"
+msgstr "最大上行速度（Mbps）"
+
+msgid "Manual mode uses the entered speed. Automatic mode adds 20% to the final speed test result."
+msgstr "手动模式使用填写的速度；自动模式在最后一轮测速结果上加 20%。"
+
+msgid "KCP parameters selected · running %s upload speed trials"
+msgstr "KCP 参数已选定，开始 %s 轮固定参数测速"
+
+msgid "Peak delivery %s Mbps · plus 10% · maximum upload speed %s Mbps"
+msgstr "峰值交付 %s Mbps · 加 10% · 最大上行速度 %s Mbps"
+
+msgid "Upload speed testing · %s / %s rounds completed"
+msgstr "正在测最大上行速度 · 协商进度 %s / %s 轮"
+
+msgid "Too few samples; retaining the previous settings"
+msgstr "样本不足，保留原配置"
+
+msgid "Testing upload speed with %s MB"
+msgstr "正在用 %s MB 测试上行速度"
+
+msgid "Using the %s MB result · delivered %s Mbps · maximum upload speed %s Mbps"
+msgstr "采用 %s MB 测速结果 · 交付 %s Mbps · 最大上行速度 %s Mbps"
+
+msgid "KCP parameters selected · starting upload speed test"
+msgstr "KCP 参数已选定，开始上行测速"
+
+msgid "KCP tuning complete · measured delivery %s Mbps"
+msgstr "KCP 协商完成 · 实测交付 %s Mbps"
+
+msgid "Using the %s MB result · delivered %s Mbps · plus %s% · maximum upload speed %s Mbps"
+msgstr "采用 %s MB 测速结果 · 交付 %s Mbps · 加 %s% · 最大上行速度 %s Mbps"

@@ -1,0 +1,7 @@
+{
+  "luci-app-streamrelay": {
+    "description": "Manage only the StreamRelay",
+    "read": {"uci":["streamrelay"],"ubus":{"streamrelay":["status"]}},
+    "write": {"uci":["streamrelay"],"ubus":{"streamrelay":["start","stop","retune","set_key","key_access"]}}
+  }
+}

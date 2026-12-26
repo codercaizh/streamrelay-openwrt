@@ -1,0 +1,101 @@
+#!/bin/sh
+# Only explicitly supported settings come from UCI.
+set -eu
+base=/etc/streamrelay
+get() { local val; val="$(uci -q get "streamrelay.main.$1")" && [ -n "$val" ] && printf '%s\n' "$val" || printf '%s\n' "$2"; }
+num() {
+	case "$1" in ''|*[!0-9]*|0?*) return 1;; esac
+	[ "${#1}" -le 5 ] && [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]
+}
+if ! role="$(uci -q get streamrelay.main.role)"; then
+    role=receiver
+fi
+case "$role" in source|receiver) ;; *) echo 'StreamRelay: invalid role' >&2; exit 1;; esac
+if [ "${1:-}" = --role ]; then printf '%s\n' "$role"; exit 0; fi
+[ "$(get enabled 0)" = 1 ] || { echo 'StreamRelay: disabled in UCI' >&2; exit 1; }
+slot="$(get key_slot '')"
+key="$base/key"
+if [ -n "$slot" ]; then
+    case "$slot" in *[!a-zA-Z0-9]*) exit 1;; esac
+    [ "${#slot}" = 6 ] || exit 1
+    key="$base/.key.$slot"
+fi
+runtime=/var/run/streamrelay
+relay=/usr/bin/streamrelay
+[ -r "$key" ] || exit 1
+case "$role" in
+	source)
+		buf="$(get buffer_mib 32)"
+		wire="$(get wire_mbps '')"
+		num "$buf" 1 512 && num "${wire:-62}" 1 65535 || { echo 'StreamRelay: invalid buffer or bandwidth' >&2; exit 1; }
+		port="$(get source_port 2100)"
+        num "$port" 1 65535 || exit 1
+		set -- -mode source -listen "[::]:$port" -mib "$buf"
+        if [ -n "$wire" ]; then set -- "$@" -wire "$wire"; fi
+		smooth="$(get smooth_pacing 1)"
+        adaptive="$(get adaptive_wire 0)"
+        dscp="$(get dscp 0)"
+        num "$smooth" 0 1 && num "$adaptive" 0 1 && num "$dscp" 0 63 || exit 1
+        [ "$adaptive" = 0 ] || [ "$smooth" = 1 ] || exit 1
+        batch=8
+        [ "$smooth" = 0 ] || batch=4
+        set -- "$@" -auto-media 1 -smooth-pacing "$smooth" -adaptive-wire "$adaptive" -tx-batch "$batch" -dscp "$dscp"
+		;;
+	receiver)
+		remote="$(get remote_host '')"
+		port="$(get remote_port 2100)"
+        http="$(get http_port 5142)"
+        num "$http" 1 65535 || exit 1
+        case "$remote" in
+            *:*) case "$remote" in *[!0-9A-Fa-f:.]*) exit 1;; esac
+                 remote="[$remote]";;
+            ''|.*|*[!a-zA-Z0-9.-]*) exit 1;;
+        esac
+		num "$port" 1 65535 || { echo 'StreamRelay: invalid source port' >&2; exit 1; }
+		set -- -mode receiver -listen "[::]:$http" -remote "$remote:$port" -playlist "$base/playlist.m3u"
+		buf="$(get receive_mib 0)"
+		num "$buf" 0 64 || exit 1
+		prebuffer="$(get prebuffer_ms 500)"
+        num "$prebuffer" 0 5000 || exit 1
+        set -- "$@" -recv-mib "$buf" -prebuffer-ms "$prebuffer"
+		;;
+	*) echo 'StreamRelay: missing or invalid role' >&2; exit 1;;
+esac
+[ "$(wc -c <"$key" | tr -d '[:space:]')" = 32 ] || exit 1
+if [ "$role" = source ]; then
+    auto_tune="$(get auto_tune 1)"
+    num "$auto_tune" 0 1 || exit 1
+    set -- "$@" -tune-cache "$base/tune-policy"
+    if [ "$auto_tune" = 1 ]; then
+        set -- "$@" -auto-tune 1
+    else
+        mtu="$(get mtu 1420)"; snd="$(get sndwnd 2048)"; rcv="$(get rcvwnd 2048)"
+        ival="$(get interval 8)"; resend="$(get resend 3)"; min_rto="$(get min_rto 70)"
+        num "$min_rto" 30 1000 || exit 1
+        fec_data="$(get fec_data 0)"; fec_parity="$(get fec_parity 0)"
+        nd="$(get nodelay 1)"; nc="$(get nocwnd 1)"
+        num "$mtu" 576 1420 && num "$snd" 16 4096 && num "$rcv" 16 4096 &&
+        num "$ival" 5 100 && num "$resend" 0 20 &&
+        num "$nd" 0 1 && num "$nc" 0 1 || exit 1
+        if [ "$fec_data:$fec_parity" != 0:0 ]; then
+            num "$fec_data" 2 64 && num "$fec_parity" 1 16 || exit 1
+        fi
+        set -- "$@" -mtu "$mtu" -sndwnd "$snd" -rcvwnd "$rcv" -interval "$ival" -resend "$resend"
+        set -- "$@" "-nodelay=$nd" "-nocwnd=$nc" -fec-data "$fec_data" -fec-parity "$fec_parity"
+        set -- "$@" -policy-file /etc/config/streamrelay -min-rto "$min_rto"
+    fi
+fi
+[ -x "$relay" ] || exit 1
+if [ "$role" = source ]; then
+    src="$(get source_playlist '')"
+    epg="$(get epg_url '')"
+    case "$src" in http://*|https://*) ;; *) exit 1;; esac
+    case "$epg" in ''|http://*|https://*) ;; *) exit 1;; esac
+    set -- "$@" -source-playlist "$src" -epg-url "$epg"
+fi
+set -- "$@" -auto-policy 1 -stats "$runtime/status.json"
+if [ "${STREAMRELAY_CONFIG_CHECK:-0}" = 1 ]; then exit 0; fi
+umask 077
+mkdir -p "$runtime"
+set -- "$@" -aes-bits 128 -probe 1 -ack-liveness 1 -history "$runtime/live.jsonl"
+exec "$relay" "$@" -key "$key"

@@ -1,0 +1,14 @@
+/target/
+/out/
+/.openwrt-sdk/
+*.ipk
+*.apk
+*.pcap
+*.pcapng
+*.key
+*.pem
+.env*
+__pycache__/
+.DS_Store
+
+/build/
