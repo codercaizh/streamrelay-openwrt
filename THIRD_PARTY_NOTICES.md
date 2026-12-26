@@ -11,3 +11,8 @@ The OpenWrt packages install the following notices under `/usr/share/licenses/st
 Do not reuse the runtime notice files for a different toolchain unless its runtime contents have been reviewed.
 
 The project’s original code is licensed under the MIT terms in the root [LICENSE](LICENSE). The vendored component and other dependencies retain their own copyright and license notices.
+
+## Experimental SRT branch
+
+This branch can optionally link unmodified [SRT 1.5.4 source](https://github.com/Haivision/srt/tree/a8c6b65520f814c5bd8f801be48c33ceece7c4a6) (MPL-2.0) and [Mbed TLS 3.6.8 source](https://github.com/Mbed-TLS/mbedtls/tree/82e69999f91126589a28b70dd75b69fbcabe2711).
+The reproducible dependency script pins both checkouts and their submodules. The licensed source and notices remain available via those links and the [native license files](docs/srt-native/). The ARM64 lab build also includes the listed libc++ and libc++abi notices.

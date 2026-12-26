@@ -538,7 +538,7 @@ fn reply(s: &mut TcpStream, status: u16, ct: &str, b: &[u8], head: bool) -> Resu
     }
     Ok(())
 }
-fn image_type(b: &[u8]) -> Option<&'static str> {
+pub(super) fn image_type(b: &[u8]) -> Option<&'static str> {
     for (sig, ct) in [
         (b"\x89PNG\r\n\x1a\n".as_slice(), "png"),
         (b"\xff\xd8\xff", "jpeg"),

@@ -335,25 +335,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "streamrelay"
-version = "0.17.3"
-dependencies = [
- "anyhow",
- "crossbeam-channel",
- "httparse",
- "kcp",
- "libc",
- "reed-solomon-erasure",
- "regex",
- "ring",
- "serde_json",
- "simple-dns",
- "socket2",
- "ureq",
- "url",
-]
-
-[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -709,6 +690,26 @@ name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
+
+[[package]]
+name = "streamrelay"
+version = "0.17.3"
+dependencies = [
+ "anyhow",
+ "cc",
+ "crossbeam-channel",
+ "httparse",
+ "kcp",
+ "libc",
+ "reed-solomon-erasure",
+ "regex",
+ "ring",
+ "serde_json",
+ "simple-dns",
+ "socket2",
+ "ureq",
+ "url",
+]
 
 [[package]]
 name = "subtle"

@@ -1,0 +1,30 @@
+name: StreamRelay SRT lab checks
+on:
+  push:
+    branches: [experimental/srt]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build pinned SRT and verify the transport
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          bash scripts/build-srt-deps.sh native "$RUNNER_TEMP/srt"
+          export STREAMRELAY_SRT_INCLUDE="$RUNNER_TEMP/srt/prefix/include"
+          export STREAMRELAY_SRT_LIB="$RUNNER_TEMP/srt/prefix/lib"
+          export STREAMRELAY_SRT_LINK="static=srt static=mbedcrypto dylib=stdc++"
+          cargo +1.100.1 build --locked --features srt-experimental
+          cargo +1.100.1 test --locked --features srt-experimental
+          python3 tests/srt-lab.py "$PWD/target/debug/streamrelay"
+      - name: Check LuCI and launcher
+        run: |
+          node tests/luci-v3.cjs
+          sh -n scripts/stage-srt-lab.sh
+          for f in dist/streamrelay-launch dist/streamrelay-rpc dist/streamrelay.init; do sh -n "$f"; done

@@ -680,3 +680,66 @@ msgstr "KCP 协商完成 · 实测交付 %s Mbps"
 
 msgid "Using the %s MB result · delivered %s Mbps · plus %s% · maximum upload speed %s Mbps"
 msgstr "采用 %s MB 测速结果 · 交付 %s Mbps · 加 %s% · 最大上行速度 %s Mbps"
+
+msgid "StreamRelay SRT"
+msgstr "视频流转发器（SRT）"
+
+msgid "StreamRelay SRT overview"
+msgstr "视频流转发器（SRT）概览"
+
+msgid "Configured SRT latency"
+msgstr "SRT 配置延迟"
+
+msgid "SRT upload limit"
+msgstr "SRT 上行限速"
+
+msgid "SRT acknowledged rate"
+msgstr "SRT 已确认速率"
+
+msgid "SRT retransmissions"
+msgstr "SRT 重传数据量"
+
+msgid "Session total"
+msgstr "本会话累计"
+
+msgid "SRT send drops"
+msgstr "SRT 发送丢弃"
+
+msgid "SRT receive loss indications"
+msgstr "SRT 接收丢包计数"
+
+msgid "May include packets recovered later"
+msgstr "可能包含后来已恢复的包"
+
+msgid "SRT receive drops"
+msgstr "SRT 接收丢弃"
+
+msgid "SRT round-trip time"
+msgstr "SRT 往返时延"
+
+msgid "SRT transport sent %s"
+msgstr "SRT 发送 %s"
+
+msgid "SRT transport received %s"
+msgstr "SRT 接收 %s"
+
+msgid "SRT · configured latency %s"
+msgstr "SRT · 配置延迟 %s"
+
+msgid "Source SRT port"
+msgstr "服务端 SRT 端口"
+
+msgid "SRT latency (ms)"
+msgstr "SRT 延迟（毫秒）"
+
+msgid "Higher latency allows more time for retransmission but delays playback."
+msgstr "延迟越高，留给重传的时间越多，但直播会更晚到达。"
+
+msgid "SRT upload limit (Mbps)"
+msgstr "SRT 上行限速（Mbps）"
+
+msgid "0 leaves bandwidth control to SRT."
+msgstr "设为 0 时由 SRT 自动控制带宽。"
+
+msgid "Automatic"
+msgstr "自动"

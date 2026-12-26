@@ -6,37 +6,22 @@
 'require ui';
 'require uci';
 
-const call = (method, params) => rpc.declare({object:'streamrelay', method:method, params:params || [], expect:{}});
-const status = call('status'), saveKey = call('set_key',['hex']), keyAccess = call('key_access'), requestRetune = call('retune');
+const call = (method, params) => rpc.declare({object:'streamrelay_srt', method:method, params:params || [], expect:{}});
+const status = call('status'), saveKey = call('set_key',['hex']), keyAccess = call('key_access');
 const roleLabel = (msg, fallback) => { const label = _(msg); return label === msg ? fallback : label; };
 const fmt = (text, ...values) => { let i = 0; return text.replace(/%s/g, () => String(values[i++])); };
 const logPatterns = [
-	[/^tune \u7b49\u5f85\u5ba2\u6237\u7aef\u8fde\u63a5\uff0c\u5f53\u524d\u6700\u5927\u4e0a\u884c\u901f\u5ea6 (\d+) Mbps$/u, a=>fmt(_("Waiting for client · maximum upload speed %s Mbps"),...a)],
-	[/^tune \u81ea\u52a8\u534f\u5546\u5df2\u5173\u95ed\uff0c\u5f53\u524d\u6700\u5927\u4e0a\u884c\u901f\u5ea6 (\d+) Mbps$/u, a=>fmt(_("Automatic tuning disabled · maximum upload speed %s Mbps"),...a)],
-	[/^tune manual request queued$/u, ()=>_("Retune requested; current settings are retained while waiting.")],
 	[/^probe failed (\S+) reason=dns$/u, a=>fmt(_("Connection to %s failed: the server address could not be resolved."),...a)],
 	[/^probe failed (\S+) reason=no-reply$/u, a=>fmt(_("Connection to %s failed: no authenticated reply. Check the address, UDP port, firewall and shared key."),...a)],
 	[/^probe restored (\S+)$/u, a=>fmt(_("Connection to %s restored."),...a)],
-	[/^ready source (.+) Rust$/u, a=>fmt(_("Server listening on %s"),...a)],
-	[/^ready receiver (.+) Rust$/u, a=>fmt(_("Client listening on %s"),...a)],
+	[/^ready source (.+)(?: SRT)?(?: Rust)?$/u, a=>fmt(_("Server listening on %s"),...a)],
+	[/^ready receiver (.+)(?: SRT)?(?: Rust)?$/u, a=>fmt(_("Client listening on %s"),...a)],
 	[/^catalog channels=(\d+)$/u, a=>fmt(_("Playlist loaded: %s channels"),...a)],
 	[/^start ([0-9a-f]+)$/u, a=>fmt(_("Stream started · %s"),...a)],
 	[/^end ([0-9a-f]+) bytes=(\d+) reason=([-a-z]+)$/u, a=>fmt(_("Stream ended · %s · %s bytes · %s"),a[0],a[1],logEndReason(a[2]))],
 	[/^playlist unavailable; keeping previous catalog$/u, a=>_("Playlist unavailable; keeping the previous catalog")],
 	[/^authoritative DNS reconnect succeeded$/u, a=>_("Reconnected using authoritative DNS")],
 	[/^Error: Address in use \(os error 98\)$/u, a=>_("Startup failed: the port is already in use")],
-	[/^tune \u534f\u5546\u8d85\u65f6，\u7ee7\u7eed\u4f7f\u7528\u539f\u53c2\u6570$/u, a=>_("Tuning timed out; retaining the previous settings")],
-	[/^tune \u534f\u5546\u672a\u53d6\u5f97\u6709\u6548\u7ed3\u679c，\u7ee7\u7eed\u4f7f\u7528\u539f\u53c2\u6570$/u, a=>_("Tuning gave no valid result; retaining the previous settings")],
-	[/^tune KCP \u5f00\u59cb (\d+) MB \u4e0a\u884c\u6d4b\u901f$/u, a=>fmt(_("Testing upload speed with %s MB"),...a)],
-	[/^tune KCP \u91c7\u7528 (\d+) MB \u6d4b\u901f\u7ed3\u679c ([\d.]+) Mbps · \u52a0 (\d+)% · \u6700\u5927\u4e0a\u884c\u901f\u5ea6 (\d+) Mbps$/u, a=>fmt(_("Using the %s MB result · delivered %s Mbps · plus %s% · maximum upload speed %s Mbps"),...a)],
-	[/^tune KCP \u91c7\u7528 (\d+) MB \u6d4b\u901f\u7ed3\u679c ([\d.]+) Mbps · \u6700\u5927\u4e0a\u884c\u901f\u5ea6 (\d+) Mbps$/u, a=>fmt(_("Using the %s MB result · delivered %s Mbps · maximum upload speed %s Mbps"),...a)],
-	[/^tune KCP \u53c2\u6570\u5df2\u9009\u5b9a，\u5f00\u59cb (\d+) \u8f6e\u56fa\u5b9a\u53c2\u6570\u6d4b\u901f$/u, a=>fmt(_("KCP parameters selected · running %s upload speed trials"),...a)],
-	[/^tune KCP \u6d4b\u901f\u5cf0\u503c ([\d.]+) Mbps · \u52a0 10% · \u6700\u5927\u4e0a\u884c\u901f\u5ea6 (\d+) Mbps$/u, a=>fmt(_("Peak delivery %s Mbps · plus 10% · maximum upload speed %s Mbps"),...a)],
-	[/^tune KCP \u6837\u672c\u4e0d\u8db3，\u7ee7\u7eed\u4f7f\u7528\u539f\u53c2\u6570$/u, a=>_("Too few KCP samples; retaining the previous settings")],
-	[/^tune KCP \u7b2c (\d+) \/ (\d+) \u8f6e\u672a\u5b8c\u6210$/u, a=>fmt(_("KCP round %s / %s did not complete"),...a)],
-	[/^tune KCP \u7b2c (\d+) \/ (\d+) \u8f6e\u5b8c\u6210 · \u4ea4\u4ed8 ([\d.]+) Mbps · RTT (\d+) ms · \u6700\u5927 ACK \u95f4\u9694 (\d+) ms$/u, a=>fmt(_("KCP round %s / %s complete · delivered %s Mbps · RTT %s ms · longest ACK gap %s ms"),...a)],
-	[/^tune KCP \u7b2c (\d+) \/ (\d+) \u8f6e\u5f00\u59cb · MTU (\d+) · \u7a97\u53e3 (\d+\/\d+) · RTO (\d+) ms · FEC (\d+\+\d+)$/u, a=>fmt(_("KCP round %s / %s started · MTU %s · windows %s · RTO %s ms · FEC %s"),...a)],
-	[/^tune KCP \u534f\u5546\u5b8c\u6210 · MTU (\d+) · \u7a97\u53e3 (\d+\/\d+) · RTO (\d+) ms · FEC (\d+\+\d+)$/u, a=>fmt(_("KCP tuning complete · MTU %s · windows %s · RTO %s ms · FEC %s"),...a)],
 ];
 function logEndReason(code){
 	return ({
@@ -49,41 +34,10 @@ function logEndReason(code){
 		"upstream-reader-ended":_("upstream reader ended"),
 	})[code]??code;
 }
-function negotiationLog(detail){
-	try {
-		const x=JSON.parse(detail), d=x.detail||{};
-		const yes=value=>value?_("On"):_("Off");
-		const settings=p=>fmt(_("MTU %s · send/receive windows %s/%s · interval %s ms · fast resend %s · min RTO %s ms · FEC %s+%s · low latency %s · congestion window %s"),
-			p.mtu,p.sndwnd,p.rcvwnd,p.interval_ms,p.resend,p.min_rto_ms,p.fec_data,p.fec_parity,yes(p.nodelay),yes(!p.nocwnd));
-		const outcome=ok=>ok?_("Probe completed"):_("Probe did not complete");
-		switch(x.event){
-			case 'client-policy-initial':return fmt(_("Initial client transport synchronized: %s"),settings(d));
-			case 'client-policy-changed':return fmt(_("New server transport settings received; applies to new streams: %s"),settings(d));
-			case 'client-live-policy':return fmt(_("Live stream using client transport: %s"),settings(d));
-			case 'client-policy-invalid':return _("Received invalid transport settings; retaining the last accepted settings.");
-			case 'server-policy-loaded':return fmt(_("Server transport settings loaded: %s"),settings(d));
-			case 'server-policy-changed':return fmt(_("Server transport settings changed; applies to new streams: %s"),settings(d));
-			case 'server-policy-invalid':return _("Server transport settings are invalid; retaining the previous settings.");
-			case 'server-auto-start':return d.manual?_("Server started administrator-requested retuning."):_("Server started automatic tuning.");
-			case 'server-auto-fallback':return d.reason==='timeout'?_("Server tuning timed out; previous settings retained."):_("Server tuning had insufficient samples; previous settings retained.");
-			case 'server-auto-speed-start':return _("KCP parameters selected · starting upload speed test");
-			case 'server-auto-complete':return fmt(_("Server tuning completed · maximum upload speed %s Mbps · %s"),d.wire_mbps??'—',settings(d.policy));
-			case 'client-auto-start':return _("Client started the probes requested by the server.");
-			case 'client-auto-kcp':return fmt(_("Client KCP probe · %s bytes · %s · %s"),d.bytes,outcome(d.ok),settings(d.policy));
-			case 'client-auto-finish':return _("Server ended the probe exchange; the client will check the selected settings.");
-			case 'client-auto-interrupted':return _("Client probe exchange interrupted; current settings remain in use.");
-		}
-	} catch(e) {}
-	return null;
-}
 function localizedLog(raw){
 	return raw.split('\n').map(line=>{
-		const marker=/^(.*?streamrelay(?:-launch)?\[\d+\]:\s*)/.exec(line);
+		const marker=/^(.*?streamrelay(?:-srt)?(?:-launch)?\[\d+\]:\s*)/.exec(line);
 		const detail=marker?line.slice(marker[0].length):line;
-		if(detail.startsWith('negotiation ')){
-			const event=negotiationLog(detail.slice(12));
-			if(event)return (marker?.[0]??'')+event;
-		}
 		for(const [pattern,render] of logPatterns){
 			const match=pattern.exec(detail);
 			if(match)return (marker?.[0]??'')+render(match.slice(1));
@@ -96,7 +50,7 @@ function localTimestamp(ms) {
 	return time.getFullYear()+'-'+pad(time.getMonth()+1)+'-'+pad(time.getDate())+' '
 		+pad(time.getHours())+':'+pad(time.getMinutes())+':'+pad(time.getSeconds());
 }
-const mib = n => (n/1048576).toFixed(1) + ' MiB';
+const mib = n => typeof n==='number' && Number.isFinite(n) && n>=0 ? (n/1048576).toFixed(1) + ' MiB' : '—';
 // Material styles the global header element as a fixed nav bar; use an ordinary block here.
 const css = '.ik{--line:#c5cedb55;--accent:#27a496;--surface:#8396b315;max-width:1040px;margin:auto}.ik *{box-sizing:border-box}.ik-hero,.ik-kpi,.ik-fold{border:1px solid var(--line);border-radius:14px;background:var(--surface)}.ik-hero{padding:18px 20px;background:linear-gradient(120deg,#27a49625,transparent 80%);margin-bottom:12px}.ik-hero h2{border:0;padding:0;margin:7px 0;font-size:1.85rem}.ik-label{font-size:.82rem;font-weight:700;letter-spacing:.08em}.ik-sub{font-size:.9rem;line-height:1.5;margin:4px 0 10px}.ik-pill{font-size:.86rem;font-weight:650;border:1px solid var(--line);border-radius:20px;padding:4px 10px;display:inline-block}.ik-pill[hidden]{display:none}.ik-pill[data-live="true"]{border-color:var(--accent)}.ik-pill[aria-live][data-live="true"]{background:#27a49620}.ik-pill[aria-live][data-live="false"]{border-color:#d69e34;background:#d69e341a}.ik-bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.ik-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:10px;margin-top:10px}.ik-metrics small{line-height:1.55}.ik-metrics strong{font-size:1.15rem;margin:3px 0}.ik-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.ik-kpi{padding:12px;min-width:0}.ik-kpi strong{display:block;font-size:1.3rem;line-height:1.5;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.ik-kpi small{display:block}.ik-track{height:5px;background:var(--line);border-radius:6px;margin-top:7px;overflow:hidden}.ik-track span{display:block;height:100%;background:var(--accent);width:0}.ik-fold{margin:12px 0;padding:12px}.ik-fold summary{cursor:pointer;font-weight:650}.ik-fold pre{max-height:14em;overflow:auto;white-space:pre-wrap;margin:10px 0 0}.ik-chart{margin-top:10px;padding:3px 0 0;border-bottom:1px solid var(--line)}.ik-chart[hidden]{display:none}.ik-spark{display:block;width:100%;height:58px;color:var(--accent)}.ik-chart-cache .ik-spark{color:#7199e7}.ik-scale{display:flex;justify-content:space-between;gap:8px;font-size:.75rem;opacity:.8;margin-top:5px}.ik-hero,.ik-title{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.ik-hero{justify-content:space-between;padding:13px 18px}.ik-hero h2{font-size:1.42rem;margin:0}.ik-hero .ik-sub{margin:4px 0 0}.ik-hero .ik-bar{margin:0}.ik-fold[open] summary{margin-bottom:8px}.ik-kpi small:empty{display:none}.ik-kpi strong{font-variant-numeric:tabular-nums}.ik-grid .ik-transport-status{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.ik-grid .ik-transport-status strong{font-size:1rem}.ik-grid .ik-transport-status small{margin-left:auto}@media(min-width:720px){.ik-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ik-grid .ik-transport-status{grid-column:1/-1}.ik-grid .ik-kpi:nth-child(3){display:flex;flex-direction:column;justify-content:center}}@media(max-width:580px){.ik-hero{padding:14px}.ik-hero h2{font-size:1.55rem}}';
 const layout = `
@@ -129,14 +83,6 @@ const layout = `
 .ik .ik-service-state[data-state=stopped],.ik .ik-service-state[data-state=unknown]{color:#a8293b}
 @media(prefers-color-scheme:dark){.ik .ik-service-state[data-state=running]{color:#71dbae}.ik .ik-service-state[data-state=stopped],.ik .ik-service-state[data-state=unknown]{color:#ffa5ad}}
 .ik .ik-key-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.ik .ik-tune-control{min-width:0;display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
-.ik .ik-tune-control .ik-tune-status{order:2;flex-basis:100%}
-.ik .ik-tune-status{display:block;color:#65717d;line-height:1.5;margin:6px 0 0;overflow-wrap:anywhere}
-.ik .cbi-value-field input.ik-tune-locked:disabled{width:min(100%,32em);min-height:2.15em;padding:.35em .65em;border:1px solid #89919c85;border-radius:5px;background:#8898a325;color:inherit;-webkit-text-fill-color:currentColor;opacity:.75;cursor:not-allowed;box-shadow:none}
-.ik .ik-tune-group{min-width:0;margin:.75rem .85rem 1.1rem;padding:.25rem 0 .65rem;border:1px solid #8396b380;border-radius:10px;background:var(--surface)}
-.ik .ik-tune-group.hidden{display:none}
-.ik .ik-tune-group legend{width:auto;margin:0 .8rem;padding:0 .45rem;border:0;font-size:.94rem;font-weight:650;background:none;color:inherit}
-@media(prefers-color-scheme:dark){.ik .ik-tune-status{color:#aab6c4}}
 .ik .ik-params span{opacity:.8}
 .ik .ik-params b{font-weight:550;font-variant-numeric:tabular-nums}
 .ik .ik-params [hidden],.ik .ik-params[hidden]{display:none}
@@ -182,7 +128,7 @@ return view.extend({
 	load: function(){
 		return Promise.all([
 			status(),
-			uci.load('streamrelay').then(()=>keyAccess())
+			uci.load('streamrelay_srt').then(()=>keyAccess())
 				.then(r=>({allowed:r?.allowed===true,hex:r?.allowed===true?r.hex:undefined}),()=>({allowed:false}))
 		]);
 	},
@@ -212,73 +158,10 @@ return view.extend({
 			rows.push(row);
 			return v=>{row.hidden=!v; value.textContent=v||'';};
 		}
-		const mtu=param('MTU'), fec=param('FEC'), windowSize=param(_("Source windows")), revision=param(_("Configuration revision")), active=param(_("Live revision"));
+		const latency=param(_("Configured SRT latency")), uplink=param(_("SRT upload limit"));
 		const params=E('div',{'class':'ik-params'},rows);
 		const metricGrid=E('section',{'class':'ik-metrics','aria-label':_("Live stream monitoring")});
 		const diagnostics=E('details',{'class':'ik-fold'},[heading,params,dns,metricGrid]);
-		const tuneLabel=E('small',{'class':'ik-tune-status',role:'status','aria-live':'polite'});
-		const retuneButton=E('button',{'class':'btn cbi-button',type:'button',disabled:true},_("Retune"));
-		let tuneChecked=false, retuneSending=false, retuneUntil=0;
-		const policyFields=new Map(), manualDrafts=new Map();
-		let tuning, effectiveWire, livePid=Number(data.pid)||0, pendingTunePid=null, autoWasOn=false;
-		const displayValue=value=>typeof value==='boolean'?(value?_("On"):_("Off")):String(value);
-		const configValue=value=>typeof value==='boolean'?(value?'1':'0'):String(value);
-		const originalValue=(name,id='main')=>{
-			const value=manualDrafts.get(name) ?? m.data.get('streamrelay',id,name);
-			return value===''?undefined:value;
-		};
-		function manualValue(field,statusName,id) {
-			const original=originalValue(field.option,id);
-			if(original!=null)return original;
-			const latest=tuning?.latest;
-			if(!latest || latest[statusName]==null)return field.default;
-			if(statusName==='fec_data'||statusName==='fec_parity'){
-				const data=Number(originalValue('fec_data',id)??latest.fec_data);
-				const parity=Number(originalValue('fec_parity',id)??latest.fec_parity);
-				if(!validFec(data,parity))return field.default;
-			}
-			return configValue(latest[statusName]);
-		}
-		function validFec(data,parity){
-			return (data===0 && parity===0)||(data>=2 && data<=64 && parity>=1 && parity<=16);
-		}
-		function showTuning() {
-			const backendState=tuning?.state;
-			if(backendState==='queued'||backendState==='testing')retuneUntil=0;
-			const optimistic=retuneSending||Date.now()<retuneUntil;
-			const state=pendingTunePid!==null ? undefined : optimistic&&backendState!=='testing' ? 'queued' : backendState;
-			retuneButton.hidden=!tuneChecked||!keyAccess.allowed;
-			retuneButton.disabled=!tuning?.retune_supported||pendingTunePid!==null||
-				optimistic||tuning?.retune_pending===true||!['ready','fallback','waiting'].includes(state);
-			retuneButton.textContent=state==='testing'?_("Tuning"):state==='queued'?_("Pending tuning"):_("Retune");
-			retuneButton.setAttribute('aria-busy',state==='queued'||state==='testing'?'true':'false');
-			const descriptions={
-				queued:_("Retune queued · waiting for idle playback and receiver"),
-				waiting:_("Pending tuning · waiting for receiver"),
-				testing:fmt(tuning?.stage==='speed'?_("Upload speed testing · %s / %s rounds completed"):_("KCP tuning · %s / %s rounds completed"), tuning?.completed??0, tuning?.total??0),
-				ready:tuning?.wire_tested
-					? fmt(_("KCP tuning complete · measured delivery %s Mbps"),tuning.delivery_mbps??tuning.peak_delivery_mbps??effectiveWire??'—')
-					: _("Existing KCP settings retained"),
-				fallback:_("Too few samples; retaining the previous settings")
-			};
-			tuneLabel.textContent=descriptions[state]||_("Pending tuning");
-			for(const {field,statusName,input} of policyFields.values()) {
-				if(!input)continue;
-				if(state==='testing'||state==='queued'){
-					input.value=state==='testing'?_("Tuning"):_("Pending tuning");
-					continue;
-				}
-				const original=originalValue(field.option);
-				const latest=tuning?.latest?.[statusName];
-				const agreed=(state==='ready'||state==='fallback') && latest!=null;
-				let text=agreed ? displayValue(latest) : state==='fallback'?_("Tuning failed"):_("Pending tuning");
-				if(statusName==='wire_mbps' && effectiveWire!=null && (state==='ready'||state==='fallback'))
-					text=tuning.wire_tested===true ? String(effectiveWire) : fmt(_("Using %s (no new result)"), effectiveWire);
-				const originalText=typeof latest==='boolean'||field.enabled!=null
-					? displayValue(original===field.enabled||original===true) : String(original);
-				input.value=original==null ? text : fmt(_("%s (configured: %s)"), text, originalText);
-			}
-		}
 
 		function metric(role,title,draw,extra) {
 			const v=E('strong'), sub=E('small');
@@ -287,21 +170,22 @@ return view.extend({
 				v.textContent=pair[0];sub.textContent=pair[1];
 			}});
 		}
-		const mb=v=>v==null?_("Sampling"):Number(v).toFixed(2)+' Mbps';
-		const ms=v=>v==null?'—':v+' ms';
+		const sampledNumber=v=>typeof v==='number' && Number.isFinite(v) && v>=0;
+		const mb=v=>sampledNumber(v)?v.toFixed(2)+' Mbps':'—';
+		const ms=v=>sampledNumber(v)?v+' ms':'—';
+		const packets=v=>sampledNumber(v)?fmt(_("%s packets"),v):'—';
+		const totalBytes=v=>sampledNumber(v)?fmt(_("Read this session: %s"),mib(v)):'';
 
-		metric('source',_("Upstream read"),a=>[mb(a.ingress_mbps),fmt(_("Read this session: %s"),mib(a.ingress_bytes))]);
-		metric('source',_("Smoothed RTT / current RTO"),(a,t)=>[a.rto_ms?ms(a.srtt_ms)+' / '+ms(a.rto_ms):_("Sampling"),fmt(_("Minimum RTO %s · Update interval %s"),ms(t.min_rto_ms),ms(t.interval_ms))]);
-		metric('source',_("KCP retransmission throughput"),a=>[mb(a.retrans_mbps),fmt(_("Session total: %s, including KCP headers"),mib(a.retrans_bytes))]);
-		metric('source',_("Fast / timeout retransmissions"),(a,t)=>[fmt(_("%s / %s retransmissions"),a.fast_retrans,a.timeout_retrans),fmt(_("Session total · Fast retransmit threshold %s"),t.resend)]);
-		metric('source',_("Send window use"),(a,t)=>[a.window_pct==null?_("Window disabled"):a.window_pct+'%',fmt(_("In use: %s / %s segments · Configured: %s · Peak: %s"),a.window_span,a.window_limit,t.sndwnd,a.peak_span)]);
-		metric('source',_("Session UDP sent"),a=>[a.udp_sent==null?'—':fmt(_("%s packets"),a.udp_sent),fmt(_("Local send failures: %s packets"),a.udp_send_errors||0)]);
-		metric('source',_("Maximum upload speed / KCP delivery"), (a,t)=>[t.wire_limit_mbps? t.wire_limit_mbps+' Mbps / '+mb(a.acked_mbps):'—', t.adaptive_wire?_("Adaptive"):_("Fixed")]);
-		metric('source',_("Oldest unacknowledged segment"),a=>[ms(a.oldest_ms),fmt(_("Peak %s · Queued or unacknowledged: %s segments"),ms(a.peak_oldest_ms),a.pending)]);
-
+		metric('source',_("Upstream read"),a=>[mb(a.ingress_mbps),totalBytes(a.ingress_bytes)]);
+		metric('source',_("SRT acknowledged rate"),a=>[mb(a.acked_mbps),'']);
+		metric('source',_("SRT retransmissions"),a=>[mib(a.retrans_bytes),_("Session total")]);
+		metric('source',_("SRT send drops"),a=>[packets(a.send_drop_packets),'']);
+		metric('receiver',_("SRT receive loss indications"),a=>[packets(a.recv_loss_packets),_("May include packets recovered later")]);
+		metric('receiver',_("SRT receive drops"),a=>[packets(a.recv_drop_packets),'']);
+		for (const role of ['source','receiver'])
+			metric(role,_("SRT round-trip time"),a=>[ms(a.rtt_ms),'']);
 		metric('receiver',_("Cumulative PCR lag"),a=>[a.pcr_lag_ms==null?_("Waiting for PCR"):ms(a.pcr_lag_ms),a.pcr_pid==null?_("No program clock"):fmt(_("PCR PID %s · Excludes player buffering"),a.pcr_pid)]);
 		metric('receiver',_("Time since HTTP delivery"),a=>[ms(a.http_gap_ms),fmt(_("Longest gap this session: %s"),ms(a.peak_http_gap_ms))]);
-		metric('receiver',_("Session UDP received"),a=>[a.udp_received==null?'—':fmt(_("%s packets"),a.udp_received),fmt(_("Session %s"),a.conversation??'—')]);
 		metric('receiver',_("Startup buffer"),(a,t)=>{
 			if(a.startup_remaining_ms!=null)
 				return [fmt(_("About %s until playback starts"),ms(a.startup_remaining_ms)),fmt(_("Buffered %s"),mib(a.startup_buffer_bytes||0))];
@@ -311,7 +195,6 @@ return view.extend({
 				? [fmt(_("%s remaining (estimated)"),ms(a.estimated_buffer_ms)),onset]
 				: [_("Waiting for program clock"),onset];
 		});
-		metric('receiver',_("Out-of-order segments awaiting delivery"),(a,t)=>[fmt(_("%s segments"),a.out_of_order),fmt(_("Sampled peak %s · Receive window %s"),a.peak_out_of_order,t.rcvwnd)]);
 		let prev, points=[], cachePoints=[], reservePoints=[], reserveLows=[];
 		const resetReserve=()=>{
 			reservePoints=[]; reserveLows=[];
@@ -327,17 +210,14 @@ return view.extend({
 			const role=d.role==='source'||d.role==='receiver'?d.role:grid.dataset.role || data.role;
 			source=role==='source';
 			grid.dataset.role=role;
-			title.textContent=_("StreamRelay");
+			title.textContent=_("StreamRelay SRT");
 			showRole(selectedRole??role);
 			rateLabel.textContent=source?_("Video sent"):_("HTTP delivered");
 			cacheCard.hidden=!source;
-			hw.hidden=!source;
+			hw.hidden=false;
 			cards.forEach(c=>{ c.node.hidden=c.role!==role; });
 			policy.textContent=''; params.hidden=true;
 			const running=Number(d.pid)>0;
-			livePid=running?Number(d.pid):0;
-			// The applied UCI config causes procd to replace the process.
-			if(livePid && livePid!==pendingTunePid)pendingTunePid=null;
 			badge.textContent=running?roleLabel("StreamRelay running","Running"):roleLabel("StreamRelay not started","Not started");
 			badge.dataset.state=running?'running':'stopped';
 			channel.textContent='';
@@ -352,21 +232,18 @@ return view.extend({
 			}
 			let t;
 			try{t=JSON.parse(d.telemetry||'null');}catch(e){}
-			const sampled=running && t && Number(t.pid)===Number(d.pid) && Math.abs(Number(d.now)-t.ts)<=8;
+			const sampled=running && t?.transport==='srt' && Number(t.pid)===Number(d.pid) && Math.abs(Number(d.now)-t.ts)<=8;
 			grid.hidden=!sampled;
 			diagnostics.hidden=!sampled;
-			tuning=sampled?t.tune:null;
-			effectiveWire=sampled?t.wire_limit_mbps:null;
-			showTuning();
 			const probe=sampled?t.probe:null;
 			// Use the transport's freshness decision, not a historical "connected" value.
-			const connected=probe?.state==='connected';
+			const connected=!!(sampled && t.streaming) || probe?.state==='connected';
 			const failed=!source&&(probe?.state==='failed'||(probe?.state==='connecting'&&probe.activity==='probe'&&probe.received===0&&probe.misses>0));
 			linkFact.dataset.state=!running?'stopped':connected?'connected':failed?'failed':'disconnected';
 			linkFact.textContent=
 				!running?roleLabel("StreamRelay not started","Not started"):
 					connected?roleLabel("StreamRelay connection up","Connected"):failed?_("Server connection failed"):roleLabel("StreamRelay connection down","Disconnected");
-			linkFact.title=connected&&probe.rtt_ms!=null ? 'RTT '+probe.rtt_ms+' ms' : '';
+			linkFact.title=connected&&sampledNumber(probe?.rtt_ms) ? 'RTT '+probe.rtt_ms+' ms' : '';
 			const heartbeat=probe && ('heartbeat_age_ms' in probe?probe.heartbeat_age_ms:probe.age_ms);
 			const heartbeatTime=Number.isFinite(heartbeat)&&heartbeat>=0
 				? localTimestamp(t.ts*1000-heartbeat):roleLabel("StreamRelay no heartbeat","None");
@@ -381,18 +258,12 @@ return view.extend({
 				bufSub.textContent=_("No live sample"); health.textContent=d.pid?_("Running"):_("Offline");
 				hw.textContent=''; fill.style.width='0'; trend.draw([],40,'Mbps'); cacheTrend.draw([],256,'KiB'); cacheTrend.frame.hidden=true; resetReserve(); prev=null; points=[]; cachePoints=[]; return;
 			}
-			if(t.policy){
-                const x=t.policy, v=x.configured;
-                const labels={waiting:_("Waiting to sync"),synced:source?_("Ready"):_("Synchronized"),next:_("Applies to new sessions"),invalid:_("Invalid configuration")};
-                policy.dataset.state=x.state;
-                policy.textContent='KCP '+(labels[x.state]||_("Unknown"));
-                if(v){
-                    params.hidden=false;
-                    mtu(String(v.mtu)); fec(v.fec_data+'+'+v.fec_parity);
-                    windowSize(v.sndwnd+' / '+v.rcvwnd); revision(v.revision);
-                    active(x.active && x.active.revision!==v.revision ? x.active.revision : '');
-                }
-            }
+			const configuredLatency=t.srt_latency_ms;
+			const uplinkReported=source && sampledNumber(t.wire_limit_mbps);
+			latency(sampledNumber(configuredLatency)?ms(configuredLatency):'');
+			uplink(uplinkReported ? (t.wire_limit_mbps===0?_("Automatic"):mb(t.wire_limit_mbps)) : '');
+			params.hidden=!sampledNumber(configuredLatency) && !uplinkReported;
+			policy.textContent='SRT';
 
 			dns.textContent=!source && t.dns_queries ? fmt(_("Authority DNS queries %s · Successful reconnects %s"),t.dns_queries,t.dns_recoveries) : '';
 			cards.forEach(c=>c.refresh(t,t.session));
@@ -400,12 +271,14 @@ return view.extend({
 				prev=null;points=[];cachePoints=[];trend.draw([],40,'Mbps');cacheTrend.draw([],256,'KiB');resetReserve();
 			}
 			const dt=prev ? t.ts-prev.ts : 0;
-			if(dt>0){
-				const mbps=(t.video_bytes-prev.video_bytes)*8/dt/1e6;
+			if(dt>0 && sampledNumber(t.video_bytes) && sampledNumber(prev?.video_bytes)){
+				const mbps=Math.max(0,t.video_bytes-prev.video_bytes)*8/dt/1e6;
 				rate.textContent=mbps.toFixed(1)+' Mbps'; points.push(mbps);
 				if(points.length>30)points.shift();
 				trend.draw(points,40,'Mbps');
-				rateSub.textContent=source ? fmt(_("Actual upload %s Mbps · Send failures %s"),((t.wire_bytes-prev.wire_bytes)*8/dt/1e6).toFixed(1),t.wire_drops) : fmt(_("Total %s"),mib(t.video_bytes));
+				const hasNativeRate=sampledNumber(t.wire_bytes)&&sampledNumber(prev?.wire_bytes)&&t.wire_bytes>=prev.wire_bytes;
+				const wireRate=hasNativeRate?mb((t.wire_bytes-prev.wire_bytes)*8/dt/1e6):null;
+				rateSub.textContent=wireRate ? fmt(source?_("SRT transport sent %s"):_("SRT transport received %s"),wireRate) : fmt(_("Total %s"),mib(t.video_bytes));
 			} else if(!prev) {
 				rate.textContent='—';rateSub.textContent=_("Collecting samples");
 			}
@@ -428,9 +301,10 @@ return view.extend({
 				reserveValue.textContent=fmt(_("Estimated remaining %s"),ms(a.estimated_buffer_ms));
 				reserveChart.hidden=false;
 			}
-			if(!source && t.session && t.session.http_mbps!=null) {
+			if(!source && sampledNumber(t.session?.http_mbps)) {
 				rate.textContent=mb(t.session.http_mbps);
-				rateSub.textContent=fmt(_("Delivered %s"),mib(t.session.http_bytes));
+				if(sampledNumber(t.session.http_bytes) && !rateSub.textContent)
+					rateSub.textContent=fmt(_("Delivered %s"),mib(t.session.http_bytes));
 			}
             if(!prev || dt>0)prev=t;
 			buf.textContent=t.capacity_mib?mib(t.queue_bytes):_("Disabled");
@@ -438,7 +312,7 @@ return view.extend({
 			fill.style.width=(t.capacity_mib?Math.min(100,t.queue_bytes/1048576/t.capacity_mib*100):0)+'%';
 			health.textContent=t.streaming?_("Streaming"):_("Waiting for a player");
 			channel.textContent=t.streaming?fmt(_("Current channel %s"),t.session?.channel||_("Unknown")):'';
-			hw.textContent='AES-'+(t.aes_bits===128?'128':'256')+'-GCM · '+({armv8_aes_pmull:'ARMv8 AES/PMULL',aesni_pclmul:'AES-NI',software_or_unverified:_("Hardware acceleration not confirmed")}[t.crypto]||_("Not confirmed"));
+			hw.textContent=sampledNumber(configuredLatency)?fmt(_("SRT · configured latency %s"),ms(configuredLatency)):'SRT';
 		};
 
 		const offline=()=>{
@@ -449,11 +323,11 @@ return view.extend({
 		};
 		poll.add(()=>status().then(refresh,offline),2);
 
-		const m=new form.Map('streamrelay');
+		const m=new form.Map('streamrelay_srt');
 		const s=m.section(form.NamedSection,'main','relay',_("Settings"));
 		const settingsTitle=value=>value==='source'?_("Source settings"):_("Receiver settings");
 		s.tab('link',settingsTitle(source?'source':'receiver'));
-		s.tab('kcp',_("Advanced settings"));
+		s.tab('advanced',_("Advanced settings"));
 		s.tab('log',_("Runtime log"));
 
 
@@ -495,8 +369,8 @@ return view.extend({
 		const host=retain(s.taboption('link',form.Value,'remote_host',_("Source address"),_("Accepts a hostname, IPv4 or IPv6.")),'receiver');
 		host.datatype='or(hostname,ip4addr("nomask"),ip6addr("nomask"))';
 		host.placeholder='relay.example.org';host.rmempty=false;
-		number('link','remote_port',_("Source KCP port"),2100,1,65535,undefined,'receiver');
-		number('link','source_port',_("UDP listen port"),2100,1,65535);
+		number('link','remote_port',_("Source SRT port"),22100,1,65535,undefined,'receiver');
+		number('link','source_port',_("UDP listen port"),22100,1,65535);
 
 		const key=s.taboption('link',form.Value,'shared_key',_("Shared key"),
 			keyAccess.allowed?_('The saved key is shown to administrators. Use the same key on both routers. Changes take effect after saving and applying.'):_("This account cannot manage the shared key."));
@@ -532,9 +406,8 @@ return view.extend({
 		key.write=key.remove=()=>{};
 		const originalReset=m.reset.bind(m);
 		m.reset=function(){
-			manualDrafts.clear();
 			return Promise.resolve(originalReset()).then(result=>{
-				const value=m.data.get('streamrelay','main','role');
+				const value=m.data.get('streamrelay_srt','main','role');
 				selectedRole=value==='source'||value==='receiver'?value:null;
 				showRole(selectedRole??grid.dataset.role);
 				return result;
@@ -546,144 +419,35 @@ return view.extend({
 			const hex=draft===savedHex?'':draft;
 			return originalSave(async()=>{
 				if(cb)await cb();
-				if(role.formvalue('main')==='source'){
-					for(const [name,value] of manualDrafts){
-						if(policyFields.get(name).field.isValid('main'))
-							m.data.set('streamrelay','main',name,value);
-					}
-				}
+
 				if(!hex)return;
 				const r=await saveKey(hex);
 				if(!r.accepted || !/^[a-z0-9]{6}$/i.test(r.slot))throw Error(_("The key was not saved."));
-				m.data.set('streamrelay','main','key_slot',r.slot);
+				m.data.set('streamrelay_srt','main','key_slot',r.slot);
 			},silent).then(result=>{
-				manualDrafts.clear();
 				if(!hex)return result;
 				savedHex=hex;
 				return m.reset();
 			});
 		};
 
-		number('link','http_port',_("Local HTTP port"),5142,1,65535,undefined,'receiver');
+		number('link','http_port',_("Local HTTP port"),55142,1,65535,undefined,'receiver');
 		number('link','receive_mib',_("Receive buffer limit (MiB)"),0,0,64,_("0 relays directly."),'receiver');
 		number('link','prebuffer_ms',_("Startup delay (ms)"),500,0,5000,_("0 disables it."),'receiver');
 
 		const origin=retain(s.taboption('link',form.Value,'source_playlist',_("Upstream M3U URL")),'source');
 		origin.placeholder='http://127.0.0.1:8080/playlist.m3u';origin.rmempty=false;
 		origin.validate=(id,v)=>/^https?:\/\/[^\s]+$/i.test(v)?true:_("Enter a full HTTP(S) URL.");
-		const autoTune=retain(s.taboption('kcp',form.Flag,'auto_tune',_("Automatic tuning")),'source');
-		autoTune.default=autoTune.enabled;
-		autoTune.rmempty=false;
-		const renderAutoToggle=autoTune.renderWidget.bind(autoTune);
-		autoTune.renderWidget=(id,index,value)=>{
-			autoWasOn=(value??autoTune.default)===autoTune.enabled;
-			tuneChecked=autoWasOn;
-			tuneLabel.hidden=!autoWasOn;
-			showTuning();
-			return E('div',{'class':'ik-tune-control'},[renderAutoToggle(id,index,value),tuneLabel,retuneButton]);
-		};
-		autoTune.onchange=(event,id,value)=>{
-			tuneChecked=value===autoTune.enabled;
-			tuneLabel.hidden=!tuneChecked;
-			if(value===autoTune.enabled && !autoWasOn && pendingTunePid===null)
-				pendingTunePid=livePid;
-			if(value===autoTune.disabled){
-				for(const {field,statusName} of policyFields.values())
-					field.getUIElement(id)?.setValue(manualValue(field,statusName,id));
-			}
-			showTuning();
-		};
-		// LuCI's generic handler disables and re-enables buttons independently of status.
-		retuneButton.addEventListener('click',async()=>{
-			if(retuneButton.disabled||retuneButton.hidden)return;
-			retuneSending=true;
-			showTuning();
-			try {
-				const r=await requestRetune();
-				if(r?.accepted!==true)throw Error();
-				retuneUntil=Date.now()+3500;
-			} catch(e) {
-				ui.addNotification(null,E('p',{},_("Could not queue retune. Check that automatic tuning is enabled and the server is running.")));
-			} finally {
-				retuneSending=false;
-				showTuning();
-			}
-		});
-		function policyField(field, statusName) {
-			field.depends({role:'source',auto_tune:'0'});
-			field.retain=true;
-			const entry={field,statusName};
-			policyFields.set(field.option,entry);
-			field.cfgvalue=id=>manualValue(field,statusName,id);
-			field.onchange=(event,id,value)=>{
-				if(!field.isActive(id))return;
-				manualDrafts.set(field.option,value);
-				showTuning();
-			};
-			// Inherited values are displayed in manual mode without becoming UCI originals.
-			field.write=()=>{};
-			const auto=s.taboption('kcp',form.DummyValue,field.option+'_auto',field.title);
-			auto.depends({role:'source',auto_tune:'1'});
-			auto.renderWidget=()=>{
-				const input=E('input',{'class':'cbi-input-text ik-tune-locked',type:'text',disabled:true,
-					'aria-label':field.title});
-				entry.input=input;
-				showTuning();
-				return input;
-			};
-			return field;
-		}
-		function policyNumber(name,title,def,min,max,desc,statusName=name) {
-			return policyField(number('kcp',name,title,def,min,max,desc,null),statusName);
-		}
-		policyNumber('wire_mbps',_("Maximum upload speed (Mbps)"),62,1,65535,_("Manual mode uses the entered speed. Automatic mode adds 20% to the final speed test result."));
-		policyNumber('mtu',_("MTU (bytes)"),1420,576,1420);
-		policyNumber('sndwnd',_("Send window (packets)"),2048,16,4096);
-		policyNumber('rcvwnd',_("Receive window (packets)"),2048,16,4096);
-		policyNumber('interval',_("Update interval (ms)"),8,5,100,_("The effective minimum is 10 ms."),'interval_ms');
-		policyNumber('resend',_("Fast retransmit threshold"),3,0,20,_("0 disables fast retransmit."));
-		policyNumber('min_rto',_("Minimum retransmission timeout (ms)"),70,30,1000,undefined,'min_rto_ms');
-		const fd=policyNumber('fec_data',_("FEC data shards"),0,0,64,_("0 + 0 disables FEC."));
-		const fp=policyNumber('fec_parity',_("FEC parity shards"),0,0,16);
-		fd.validate=fp.validate=id=>{
-			const d=Number(fd.formvalue(id)), p=Number(fp.formvalue(id));
-			return validFec(d,p)||_("Set both to 0 to disable FEC, or use at least 2 + 1.");
-		};
-		for(const [name,label] of [['nodelay',_("Low-latency mode")],['nocwnd',_("Disable KCP congestion window")]]){
-			const field=policyField(s.taboption('kcp',form.Flag,name,label),name);
-			field.default=field.enabled;
-			field.rmempty=false;
-		}
+		number('advanced','srt_latency_ms',_("SRT latency (ms)"),300,20,8000,
+			_("Higher latency allows more time for retransmission but delays playback."),null);
+		number('advanced','wire_mbps',_("SRT upload limit (Mbps)"),0,0,65535,
+			_("0 leaves bandwidth control to SRT."),'source');
 
-		const epg=retain(s.taboption('kcp',form.Value,'epg_url',_("XMLTV URL (optional)")),'source');
+		const epg=retain(s.taboption('advanced',form.Value,'epg_url',_("XMLTV URL (optional)")),'source');
 		epg.validate=(id,v)=>!v||/^https?:\/\/[^\s]+$/i.test(v)?true:_("Enter a full HTTP(S) URL.");
-		number('kcp','buffer_mib',_("Send buffer limit (MiB)"),32,1,512);
+		number('advanced','buffer_mib',_("Send buffer limit (MiB)"),32,1,512);
 		const logs=s.taboption('log',form.DummyValue,'runtime_log');
 		logs.renderWidget=()=>log;
-
-		const groupedOptions=new Set([autoTune.option,...Array.from(policyFields.keys()).flatMap(name=>[name,name+'_auto'])]);
-		let tuneGroup;
-		const renderOptions=s.renderOptions.bind(s);
-		s.renderOptions=async(tab,id)=>{
-			const rows=await renderOptions(tab,id);
-			if(tab!=='kcp')return rows;
-			const groupedRows=Array.from(rows.children).filter(row=>groupedOptions.has(row.dataset.name));
-			if(!groupedRows.length)return rows;
-			tuneGroup=E('fieldset',{'class':'ik-tune-group hidden'},[E('legend',{},_("Negotiable settings"))]);
-			rows.insertBefore(tuneGroup,groupedRows[0]);
-			groupedRows.forEach(row=>tuneGroup.appendChild(row));
-			return rows;
-		};
-		const checkSectionDependencies=s.checkDepends.bind(s);
-		s.checkDepends=(event,depth)=>{
-			const changed=checkSectionDependencies(event,depth);
-			if(!tuneGroup)return changed;
-			const hidden=!autoTune.isActive('main');
-			const changedVisibility=tuneGroup.classList.contains('hidden')!==hidden;
-			tuneGroup.classList.toggle('hidden',hidden);
-			return changed||changedVisibility;
-		};
-
 
 		const transport=kpi(_("Transport status"),health,hw,[channel,reserveChart]);
 		transport.setAttribute('class','ik-kpi ik-transport-status');
@@ -693,7 +457,7 @@ return view.extend({
 		cards.forEach(c=>metricGrid.appendChild(c.node));
 		refresh(data);
 		return m.render().then(node=>E('div',{'class':'ik'},[
-			E('style',{},css+layout), E('div',{'class':'ik-hero',role:'region','aria-label':_("StreamRelay overview")},[
+			E('style',{},css+layout), E('div',{'class':'ik-hero',role:'region','aria-label':_("StreamRelay SRT overview")},[
 				title,E('div',{'class':'ik-overview-facts'},[E('div',{},[roleFact,' · ',linkFact]),heartbeatFact,usageFact])
 			]),
 			grid,

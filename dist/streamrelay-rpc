@@ -4,23 +4,23 @@
 
 get_pid() {
 	local pid
-	pid="$(ubus call service list '{"name":"streamrelay"}' | jsonfilter -e '@["streamrelay"].instances.instance1.pid' | head -n1)"
+	pid="$(ubus call service list '{"name":"streamrelay-srt"}' | jsonfilter -e '@["streamrelay-srt"].instances.instance1.pid' | head -n1)"
 	case "$pid" in ''|*[!0-9]*) return 1;; esac
-	case "$(readlink "/proc/$pid/exe" 2>/dev/null)" in /usr/bin/streamrelay|/usr/bin/streamrelay\ \(deleted\)) ;; *) return 1;; esac
+	case "$(readlink "/proc/$pid/exe" 2>/dev/null)" in /usr/bin/streamrelay-srt|/usr/bin/streamrelay-srt\ \(deleted\)) ;; *) return 1;; esac
 	printf '%s\n' "$pid"
 }
 
 case "$1:${2:-}" in
-	list:) printf '%s\n' '{"status":{},"start":{},"stop":{},"retune":{},"set_key":{"hex":"String"},"key_access":{}}';;
+	list:) printf '%s\n' '{"status":{},"start":{},"stop":{},"set_key":{"hex":"String"},"key_access":{}}';;
 	call:status)
-		role="$(/usr/libexec/streamrelay-launch --role)"
+		role="$(/usr/libexec/streamrelay-srt-launch --role)"
 		case "$role" in source|receiver) :;; *) role=unknown;; esac
 		pid="$(get_pid)" || pid=0
 		json_init
 		json_add_string role "$role"
 		json_add_int pid "$pid"
 		json_add_int now "$(date +%s)"
-		telemetry=/var/run/streamrelay/status.json
+		telemetry=/var/run/streamrelay-srt/status.json
 		if [ "$pid" -gt 0 ] && [ "$(jsonfilter -i "$telemetry" -e '@.pid' 2>/dev/null)" = "$pid" ]; then
 			json_add_string telemetry "$(cat "$telemetry")"
 		fi
@@ -32,13 +32,13 @@ case "$1:${2:-}" in
 		log="$(logread 2>/dev/null | awk -v pid="$pid" '
 			{
 				for (i=1; i<=NF; i++) {
-					if ($i !~ /^(streamrelay-launch|streamrelay)[[][0-9]+[]]:$/)
+					if ($i !~ /^(streamrelay-srt-launch|streamrelay-srt)[[][0-9]+[]]:$/)
 						continue
 					if (pid != 0 && $i !~ ("[[]" pid "[]]:$"))
 						break
 					entry=$0
 					entry=substr(entry, index(entry, $i) + length($i)); sub(/^[[:space:]]*/, "", entry)
-					if (entry ~ /^(probe (failed|restored) |negotiation |tune |ready (source|receiver) |catalog channels=|start [0-9a-f]+$|end [0-9a-f]+ bytes=|playlist unavailable|authoritative DNS reconnect succeeded$|Error: Address in use \(os error 98\)$)/)
+					if (entry ~ /^(SRT |Error: SRT)/)
 						print $0
 					break
 				}
@@ -50,12 +50,12 @@ case "$1:${2:-}" in
 		# This method is intentionally in the write ACL only, not in status.
 		json_init
 		json_add_boolean allowed 1
-		slot="$(uci -q get streamrelay.main.key_slot || :)"
-		key=/etc/streamrelay/key
+		slot="$(uci -q get streamrelay_srt.main.key_slot || :)"
+		key=/etc/streamrelay-srt/key
 		case "$slot" in
 			'') ;;
 			*[!a-zA-Z0-9]*) key= ;;
-			??????) key="/etc/streamrelay/.key.$slot" ;;
+			??????) key="/etc/streamrelay-srt/.key.$slot" ;;
 			*) key= ;;
 		esac
 		if [ -n "$key" ] && [ -r "$key" ] &&
@@ -76,9 +76,9 @@ case "$1:${2:-}" in
 				''|*[!0123456789abcdefABCDEF]*) ;;
 				*) if [ "${#secret}" = 64 ]; then
 					umask 077
-					mkdir -p /etc/streamrelay || exit 1
-					chmod 700 /etc/streamrelay || exit 1
-					tmp="$(mktemp /etc/streamrelay/.key.XXXXXX)" || exit 1
+					mkdir -p /etc/streamrelay-srt || exit 1
+					chmod 700 /etc/streamrelay-srt || exit 1
+					tmp="$(mktemp /etc/streamrelay-srt/.key.XXXXXX)" || exit 1
 					# Decode exactly one raw byte per hex pair, even with gawk under UTF-8.
 					if printf '%s\n' "$secret" | LC_ALL=C awk '
 						{ hex="0123456789abcdef"; s=tolower($0); for(i=1;i<=64;i+=2)
@@ -93,28 +93,11 @@ case "$1:${2:-}" in
 		[ "$ok" = 0 ] || json_add_string slot "$slot"
 		json_dump
 		;;
-	call:retune)
-		ok=0
-		pid="$(get_pid)" || pid=0
-		telemetry=/var/run/streamrelay/status.json
-		if [ "$pid" -gt 0 ] &&
-		   [ "$(jsonfilter -i "$telemetry" -e '@.pid' 2>/dev/null)" = "$pid" ] &&
-		   [ "$(jsonfilter -i "$telemetry" -e '@.tune.retune_supported' 2>/dev/null)" = true ]; then
-			case "$(jsonfilter -i "$telemetry" -e '@.tune.state' 2>/dev/null)" in
-				waiting|ready|fallback)
-					(umask 077; set -C; : >"/var/run/streamrelay/retune.$pid") 2>/dev/null && ok=1
-					;;
-			esac
-		fi
-		json_init
-		json_add_boolean accepted "$ok"
-		json_dump
-		;;
 	call:start|call:stop)
 		ok=0
 		# Start only with valid committed settings.
-		if [ "$2" = stop ] || STREAMRELAY_CONFIG_CHECK=1 /usr/libexec/streamrelay-launch >/dev/null 2>&1; then
-			/etc/init.d/streamrelay "$2" >/dev/null 2>&1 && ok=1
+		if [ "$2" = stop ] || STREAMRELAY_CONFIG_CHECK=1 /usr/libexec/streamrelay-srt-launch >/dev/null 2>&1; then
+			/etc/init.d/streamrelay-srt "$2" >/dev/null 2>&1 && ok=1
 		fi
 		json_init
 		json_add_boolean accepted "$ok"

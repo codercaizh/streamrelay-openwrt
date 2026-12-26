@@ -103,6 +103,12 @@ impl Meter {
         l.peak_span = l.peak_span.max(t.span);
         l.peak_ooo = l.peak_ooo.max(t.out_of_order);
     }
+    #[cfg(feature = "srt-experimental")]
+    pub(super) fn srt_http_metrics(&self) -> (Option<u64>, u64) {
+        let now = self.ms();
+        let remaining = self.clock.lock().unwrap().map(|c| c.remaining_at(now));
+        (remaining, self.max_gap.load(Relaxed))
+    }
     pub fn delivered(&self, clock: &mut ProgramClock, b: &[u8]) {
         let now = self.ms();
         self.delivered.fetch_add(b.len() as u64, Relaxed);
@@ -299,7 +305,7 @@ fn history(path: &str, line: &str) -> io::Result<()> {
         "{line}"
     )
 }
-fn process_cpu() -> Option<(Instant, f64)> {
+pub(super) fn process_cpu() -> Option<(Instant, f64)> {
     let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
     if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) } != 0 {
         return None;

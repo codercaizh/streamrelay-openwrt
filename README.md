@@ -46,3 +46,7 @@ Allow the receiver to reach the source’s UDP port. Keep the receiver’s HTTP 
 | ![Receiver in LuCI](docs/screenshots/receiver.png) | ![Source in LuCI](docs/screenshots/source.png) |
 
 [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## SRT experiment
+
+This branch is the isolated [SRT lab edition](docs/srt-experiment.md), not a KCP firmware update.

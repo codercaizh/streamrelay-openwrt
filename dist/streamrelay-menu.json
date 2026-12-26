@@ -1,8 +1,15 @@
 {
-  "admin/services/streamrelay": {
-    "title": "StreamRelay",
+  "admin/services/streamrelay-srt": {
+    "title": "StreamRelay SRT",
     "order": 60,
-    "action": {"type":"view","path":"streamrelay"},
-    "depends": {"acl":["luci-app-streamrelay"]}
+    "action": {
+      "type": "view",
+      "path": "streamrelay-srt"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-streamrelay-srt"
+      ]
+    }
   }
 }

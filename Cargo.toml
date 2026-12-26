@@ -21,3 +21,9 @@ simple-dns = "0.13.1"
 strip=true
 lto="thin"
 codegen-units=1
+
+[features]
+srt-experimental = []
+
+[build-dependencies]
+cc = "1"

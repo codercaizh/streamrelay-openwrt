@@ -1,7 +1,28 @@
 {
-  "luci-app-streamrelay": {
-    "description": "Manage only the StreamRelay",
-    "read": {"uci":["streamrelay"],"ubus":{"streamrelay":["status"]}},
-    "write": {"uci":["streamrelay"],"ubus":{"streamrelay":["start","stop","retune","set_key","key_access"]}}
+  "luci-app-streamrelay-srt": {
+    "description": "Manage the experimental StreamRelay SRT instance",
+    "read": {
+      "uci": [
+        "streamrelay_srt"
+      ],
+      "ubus": {
+        "streamrelay_srt": [
+          "status"
+        ]
+      }
+    },
+    "write": {
+      "uci": [
+        "streamrelay_srt"
+      ],
+      "ubus": {
+        "streamrelay_srt": [
+          "start",
+          "stop",
+          "set_key",
+          "key_access"
+        ]
+      }
+    }
   }
 }

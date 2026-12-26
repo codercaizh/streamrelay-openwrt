@@ -26,6 +26,8 @@ mod reply;
 mod source;
 mod tune;
 mod wire;
+#[cfg(feature = "srt-experimental")]
+mod srt_lab;
 
 const FRAMED_LIVE: u8 = 4;
 const LIVE_EOF: u16 = 0;
@@ -175,6 +177,12 @@ impl Config {
     }
 }
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--srt-lab") {
+        #[cfg(feature = "srt-experimental")]
+        return srt_lab::run();
+        #[cfg(not(feature = "srt-experimental"))]
+        bail!("this binary was built without the experimental SRT feature");
+    }
     match std::env::args().nth(1).as_deref() {
         Some("--version" | "-V") => {
             println!("StreamRelay {}", env!("CARGO_PKG_VERSION"));

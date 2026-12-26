@@ -46,3 +46,7 @@ StreamRelay 是面向 OpenWrt 的 **HTTP MPEG-TS 直播转发器**，用于两�
 | ![客户端界面](docs/screenshots/receiver.png) | ![服务端界面](docs/screenshots/source.png) |
 
 项目代码采用 [MIT 许可](LICENSE)。[第三方许可](THIRD_PARTY_NOTICES.md)。
+
+## SRT 实验版
+
+本分支只用于 [SRT 并行测试](docs/srt-experiment.md)，不会替换现网 KCP 服务。
