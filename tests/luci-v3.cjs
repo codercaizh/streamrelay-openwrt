@@ -74,7 +74,7 @@ async function check(role, translate, allowed) {
         E,{extend:o=>o},form,{declare:r=>{api.push(r.method);return async()=>current;}},
         {add:cb=>tick=cb},{addNotification:()=>{},createHandlerFn:(_,fn)=>fn},{createElementNS:(_,name)=>E(name)},translate,browser);
     const t={transport:'srt', role,pid:101,ts:1750000000,streaming:true,cpu_pct:7.6,
-        srt_latency_ms:350,wire_limit_mbps:0,prebuffer_ms:500,wire_bytes:1e6,video_bytes:1e6,probe:{state:'connected',age_ms:100},
+        srt_latency_ms:350,wire_limit_mbps:0,wire_bytes:1e6,video_bytes:1e6,probe:{state:'connected',age_ms:100},
         session:{id:1,channel:'Test',ingress_mbps:15,http_mbps:13,acked_mbps:14,rtt_ms:37,
             retrans_bytes:2*1048576,recv_loss_packets:9,recv_drop_packets:2,send_drop_packets:3,estimated_buffer_ms:188,peak_http_gap_ms:190}};
     const status = updates=>({role,pid:101,now:t.ts,rss_kib:2000,telemetry:JSON.stringify({...t,...updates})});
@@ -88,7 +88,8 @@ async function check(role, translate, allowed) {
     assert.equal(options.srt_latency_ms.dependency,undefined);
     assert.equal(options.wire_mbps.default,'0');
     assert.deepEqual(options.wire_mbps.dependency,['role','source']);
-    assert.deepEqual(options.prebuffer_ms.dependency,['role','receiver']);
+    assert.equal(options.prebuffer_ms,undefined);
+    assert.match(uiCode,/Startup latency \(SRT, ms\)/);
     assert.equal(options.shared_key.cfgvalue(),allowed?'a'.repeat(64):'');
     assert.equal(options.shared_key.readonly,!allowed);
     const button=find(options.shared_key.renderWidget('main',0,''),x=>x.tag==='button');

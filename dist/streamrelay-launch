@@ -41,10 +41,9 @@ case "$role" in
         ;;
     receiver)
         port="$(get remote_port 22100)"; http="$(get http_port 55142)"
-        prebuffer="$(get prebuffer_ms 0)"
-        num "$port" 1 65535 && num "$http" 1 65535 && num "$prebuffer" 0 5000 || exit 1
+        num "$port" 1 65535 && num "$http" 1 65535 || exit 1
         remote="$(addr "$(get remote_host '')" "$port")"; listen="$(addr "$host" "$http")"
-        set -- "$@" -listen "$listen" -remote "$remote" -prebuffer-ms "$prebuffer"
+        set -- "$@" -listen "$listen" -remote "$remote"
         ;;
 esac
 [ -x "$relay" ] || exit 1

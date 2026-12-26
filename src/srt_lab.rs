@@ -210,7 +210,6 @@ struct Lab {
     args: HashMap<String, String>,
     passphrase: [u8; 64],
     latency: u64,
-    prebuffer: u64,
     wire_mbps: u64,
     source: bool,
     cat: RwLock<Catalog>,
@@ -359,7 +358,7 @@ impl Lab {
                 let v = json!({"version":env!("CARGO_PKG_VERSION"),"transport":"srt","srt_latency_ms":c.latency,
                     "role":if c.source{"source"}else{"receiver"},"pid":std::process::id(),"streaming":live.is_some(),
                     "ts":SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(),
-                    "cpu_pct":cpu,"prebuffer_ms":c.prebuffer,"wire_limit_mbps":c.wire_mbps,
+                    "cpu_pct":cpu,"wire_limit_mbps":c.wire_mbps,
                     "probe":{"state":if age.is_some_and(|a|a<90000){"connected"}else{"disconnected"},"age_ms":age},
                     "video_bytes":c.video.load(Relaxed),"wire_bytes":stats.map(|t|if c.source{t.wire_sent}else{t.wire_received}),
                     "session":s});
@@ -488,9 +487,6 @@ fn http_live(c: &Arc<Lab>, sock: &mut TcpStream, id: &str, head: bool) -> Result
     c.seen();
     sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n")?;
     let mut clock = ProgramClock::default();
-    let start = Instant::now();
-    let mut startup = Vec::new();
-    let mut buffered = c.prebuffer != 0;
     let push = |out: &mut TcpStream, clock: &mut ProgramClock, b: &[u8]| -> Result<()> {
         out.write_all(b)?;
         lease.1.delivered.fetch_add(b.len() as u64, Relaxed);
@@ -504,23 +500,11 @@ fn http_live(c: &Arc<Lab>, sock: &mut TcpStream, id: &str, head: bool) -> Result
             break;
         }
         if n == 1 && data[0] == END {
-            if !startup.is_empty() {
-                push(sock, &mut clock, &startup)?;
-            }
             break;
         }
         lease.1.meter.ingress.fetch_add(n as u64, Relaxed);
         lease.1.sample(&s);
-        if buffered {
-            startup.extend_from_slice(&data[..n]);
-            if start.elapsed() >= D::from_millis(c.prebuffer) || startup.len() >= 4 * 1024 * 1024 {
-                push(sock, &mut clock, &startup)?;
-                startup.clear();
-                buffered = false;
-            }
-        } else {
-            push(sock, &mut clock, &data[..n])?;
-        }
+        push(sock, &mut clock, &data[..n])?;
     }
     Ok(())
 }
@@ -639,8 +623,7 @@ pub(super) fn run() -> Result<()> {
                 "key",
                 "stats",
                 "srt-latency-ms",
-                "wire",
-                "prebuffer-ms"
+                "wire"
             ]
             .contains(&key),
             "unknown experimental SRT option"
@@ -682,7 +665,6 @@ pub(super) fn run() -> Result<()> {
         .context("SRT lab listen must be an IP:port")?;
     let c = Arc::new(Lab {
         latency: num("srt-latency-ms", 300, 20, 8000)?,
-        prebuffer: num("prebuffer-ms", 0, 0, 5000)?,
         wire_mbps: num("wire", 0, 0, 65535)?,
         source,
         passphrase: key,

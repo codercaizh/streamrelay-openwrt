@@ -186,15 +186,10 @@ return view.extend({
 			metric(role,_("SRT round-trip time"),a=>[ms(a.rtt_ms),'']);
 		metric('receiver',_("Cumulative PCR lag"),a=>[a.pcr_lag_ms==null?_("Waiting for PCR"):ms(a.pcr_lag_ms),a.pcr_pid==null?_("No program clock"):fmt(_("PCR PID %s · Excludes player buffering"),a.pcr_pid)]);
 		metric('receiver',_("Time since HTTP delivery"),a=>[ms(a.http_gap_ms),fmt(_("Longest gap this session: %s"),ms(a.peak_http_gap_ms))]);
-		metric('receiver',_("Startup buffer"),(a,t)=>{
-			if(a.startup_remaining_ms!=null)
-				return [fmt(_("About %s until playback starts"),ms(a.startup_remaining_ms)),fmt(_("Buffered %s"),mib(a.startup_buffer_bytes||0))];
-			const onset=a.startup_wait_ms ? fmt(_("Startup wait %s"),ms(a.startup_wait_ms)) :
-				(t.prebuffer_ms ? fmt(_("Startup setting %s"),ms(t.prebuffer_ms)) : _("Startup buffer disabled"));
-			return a.estimated_buffer_ms!=null
-				? [fmt(_("%s remaining (estimated)"),ms(a.estimated_buffer_ms)),onset]
-				: [_("Waiting for program clock"),onset];
-		});
+		metric('receiver',_("Playback reserve estimate"),a=>[
+			a.estimated_buffer_ms!=null ? fmt(_("%s remaining (estimated)"),ms(a.estimated_buffer_ms))
+				: _("Waiting for program clock"), _("Excludes player buffering")
+		]);
 		let prev, points=[], cachePoints=[], reservePoints=[], reserveLows=[];
 		const resetReserve=()=>{
 			reservePoints=[]; reserveLows=[];
@@ -297,7 +292,7 @@ return view.extend({
 				reservePoints.push(a.estimated_buffer_ms);
 				reserveLows.push(a.estimated_buffer_low_ms ?? a.estimated_buffer_ms);
 				if(reservePoints.length>30){ reservePoints.shift(); reserveLows.shift(); }
-				reserveTrend.draw(reservePoints,Math.max(500,t.prebuffer_ms||0),'ms',reserveLows);
+				reserveTrend.draw(reservePoints,500,'ms',reserveLows);
 				reserveValue.textContent=fmt(_("Estimated remaining %s"),ms(a.estimated_buffer_ms));
 				reserveChart.hidden=false;
 			}
@@ -433,13 +428,12 @@ return view.extend({
 
 		number('link','http_port',_("Local HTTP port"),55142,1,65535,undefined,'receiver');
 		number('link','receive_mib',_("Receive buffer limit (MiB)"),0,0,64,_("0 relays directly."),'receiver');
-		number('link','prebuffer_ms',_("Startup delay (ms)"),500,0,5000,_("0 disables it."),'receiver');
 
 		const origin=retain(s.taboption('link',form.Value,'source_playlist',_("Upstream M3U URL")),'source');
 		origin.placeholder='http://127.0.0.1:8080/playlist.m3u';origin.rmempty=false;
 		origin.validate=(id,v)=>/^https?:\/\/[^\s]+$/i.test(v)?true:_("Enter a full HTTP(S) URL.");
-		number('advanced','srt_latency_ms',_("SRT latency (ms)"),300,20,8000,
-			_("Higher latency allows more time for retransmission but delays playback."),null);
+		number('advanced','srt_latency_ms',_("Startup latency (SRT, ms)"),300,20,8000,
+			_("SRT uses the larger value from both ends; there is no separate HTTP startup delay."),null);
 		number('advanced','wire_mbps',_("SRT upload limit (Mbps)"),0,0,65535,
 			_("0 leaves bandwidth control to SRT."),'source');
 

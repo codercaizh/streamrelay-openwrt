@@ -729,11 +729,11 @@ msgstr "SRT · 配置延迟 %s"
 msgid "Source SRT port"
 msgstr "服务端 SRT 端口"
 
-msgid "SRT latency (ms)"
-msgstr "SRT 延迟（毫秒）"
+msgid "Startup latency (SRT, ms)"
+msgstr "起播延迟（SRT，毫秒）"
 
-msgid "Higher latency allows more time for retransmission but delays playback."
-msgstr "延迟越高，留给重传的时间越多，但直播会更晚到达。"
+msgid "SRT uses the larger value from both ends; there is no separate HTTP startup delay."
+msgstr "SRT 取两端设置中的较大值；HTTP 不再额外等待。"
 
 msgid "SRT upload limit (Mbps)"
 msgstr "SRT 上行限速（Mbps）"
@@ -743,3 +743,9 @@ msgstr "设为 0 时由 SRT 自动控制带宽。"
 
 msgid "Automatic"
 msgstr "自动"
+
+msgid "Playback reserve estimate"
+msgstr "传输缓冲估计"
+
+msgid "Excludes player buffering"
+msgstr "不含播放器本身的缓冲"

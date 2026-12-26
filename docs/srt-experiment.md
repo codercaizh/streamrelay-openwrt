@@ -28,9 +28,8 @@ selected channel; the lab app is not a generic ingest gateway.
    usual. The receiver serves `/playlist.m3u`. Disable the lab instance through
    its own service switch; no change to the original receiver is required.
 
-Use SRT latency to choose the time available for recovery. An optional upload
-limit, separate receiver HTTP startup buffering, RTT, retransmissions, loss and
-late drops are available where the transport supplies them. A missing transport
+Use SRT latency to choose the time available for recovery. The startup latency field directly sets SRT latency; the HTTP receiver does not add a separate startup delay.
+An optional upload limit, RTT, retransmissions, loss and late drops are available where the transport supplies them. A missing transport
 sample is not reported as zero. These are lab measurements, not evidence about
 a TV's actual buffer or audio/video synchronization.
 
