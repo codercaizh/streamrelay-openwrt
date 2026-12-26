@@ -297,7 +297,7 @@ fn main() -> Result<()> {
         rx_key: traffic_key(!source)?,
         bits,
         gso: num("gso", 1, 0, 1)? == 1,
-        batch: num("tx-batch", 4, 1, 8)?,
+        batch: num("tx-batch", if source { 8 } else { 4 }, 1, 8)?,
         collect_ms: num("collect-ms", 4, 1, 10)? as _,
         chunk_size: num("chunk-size", 32768, 1024, 65536)?,
         mtu: num("mtu", 1420, 576, 1420)?,

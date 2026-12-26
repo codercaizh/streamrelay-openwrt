@@ -37,9 +37,7 @@ case "$role" in
         dscp="$(get dscp 0)"
         num "$smooth" 0 1 && num "$adaptive" 0 1 && num "$dscp" 0 63 || exit 1
         [ "$adaptive" = 0 ] || [ "$smooth" = 1 ] || exit 1
-        batch=8
-        [ "$smooth" = 0 ] || batch=4
-        set -- "$@" -auto-media 1 -smooth-pacing "$smooth" -adaptive-wire "$adaptive" -tx-batch "$batch" -dscp "$dscp"
+        set -- "$@" -auto-media 1 -smooth-pacing "$smooth" -adaptive-wire "$adaptive" -tx-batch 8 -dscp "$dscp"
 		;;
 	receiver)
 		remote="$(get remote_host '')"
