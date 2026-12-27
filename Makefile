@@ -4,7 +4,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=streamrelay
 PKG_VERSION:=0.20.3
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_LICENSE:=MIT
 PKG_LICENSE_FILES:=LICENSE
 PKG_BUILD_DEPENDS:=luci-base/host
@@ -55,6 +55,8 @@ define Package/streamrelay/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/dist/streamrelay-launch $(1)/usr/libexec/streamrelay-launch
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/dist/streamrelay.init $(1)/etc/init.d/streamrelay
 	$(INSTALL_CONF) $(PKG_BUILD_DIR)/dist/streamrelay.config $(1)/etc/config/streamrelay
+	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/dist/streamrelay.keep $(1)/lib/upgrade/keep.d/streamrelay
 	$(INSTALL_DIR) $(1)/usr/share/licenses/streamrelay
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/LICENSE $(1)/usr/share/licenses/streamrelay/LICENSE
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/THIRD_PARTY_NOTICES.md $(1)/usr/share/licenses/streamrelay/

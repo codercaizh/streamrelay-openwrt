@@ -30,6 +30,10 @@ Linux receivers use UDP GRO when available and authenticate each datagram separa
 
 Allow the receiver to reach the source’s UDP port. Keep the receiver’s HTTP port on a trusted network; don’t forward it to the internet. StreamRelay doesn’t open firewall ports for you. Each instance handles one active stream, so starting another channel can interrupt the first.
 
+### Firmware upgrades
+
+Install the updated core package before upgrading the firmware. When you keep settings, OpenWrt preserves StreamRelay's UCI configuration and shared key (including keys created in LuCI). Before upgrading, use `sysupgrade -l | grep streamrelay` to confirm both the configuration and key path appear. Keep any backup private: it contains the key. A reset or `sysupgrade -n` does not preserve it. If the new firmware does not include StreamRelay, reinstall both packages after upgrading.
+
 ## What the settings do
 
 | Setting | What it controls |

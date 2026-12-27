@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=streamrelay
 PKG_VERSION:=0.20.3
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_LICENSE:=MIT
 PKG_LICENSE_FILES:=LICENSE
 PKG_BUILD_DIR:=$(BUILD_DIR)/streamrelay-$(PKG_VERSION)
@@ -57,6 +57,8 @@ define Package/streamrelay/install
 	$(INSTALL_BIN) ./files/streamrelay-launch $(1)/usr/libexec/streamrelay-launch
 	$(INSTALL_BIN) ./files/streamrelay.init $(1)/etc/init.d/streamrelay
 	$(INSTALL_CONF) ./files/streamrelay.config $(1)/etc/config/streamrelay
+	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
+	$(INSTALL_DATA) ./files/streamrelay.keep $(1)/lib/upgrade/keep.d/streamrelay
 	$(INSTALL_DIR) $(1)/usr/share/licenses/streamrelay
 	$(INSTALL_DATA) ./files/LICENSE $(1)/usr/share/licenses/streamrelay/LICENSE
 	$(INSTALL_DATA) ./files/THIRD_PARTY_NOTICES.md $(1)/usr/share/licenses/streamrelay/THIRD_PARTY_NOTICES.md

@@ -73,7 +73,7 @@ cp "$src/LICENSE" "$src/THIRD_PARTY_NOTICES.md" package/streamrelay/files/
 cp "$src/vendor/kcp/LICENSE" package/streamrelay/files/KCP-LICENSE
 cp "$src"/docs/third-party/* package/streamrelay/files/
 install -m 0755 "$core" package/streamrelay/files/streamrelay
-for asset in streamrelay-launch streamrelay.init streamrelay.config streamrelay.js streamrelay-menu.json streamrelay-rpc luci-app-streamrelay.json; do
+for asset in streamrelay-launch streamrelay.init streamrelay.config streamrelay.keep streamrelay.js streamrelay-menu.json streamrelay-rpc luci-app-streamrelay.json; do
   cp "$src/dist/$asset" package/streamrelay/files/
 done
 feeds/luci/modules/luci-base/src/po2lmo "$src/dist/po/zh_Hans/streamrelay.po" package/streamrelay/files/streamrelay.zh-cn.lmo

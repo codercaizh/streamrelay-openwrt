@@ -37,6 +37,7 @@ jobs:
         run: |
           python3 scripts/audit-public.py
           python3 tests/licenses.py
+          python3 tests/sysupgrade_keep.py
           node tests/luci-v3.cjs
           bash -n scripts/openwrt-package.sh
           for script in dist/streamrelay-launch dist/streamrelay.init dist/streamrelay-rpc; do sh -n "$script"; done
