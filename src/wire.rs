@@ -1,28 +1,5 @@
 use super::*;
-use reed_solomon_erasure::galois_8::ReedSolomon as RS;
 use ring::rand::{SecureRandom, SystemRandom};
-pub struct Pace {
-    next: Instant,
-    rate: u64,
-    burst: D,
-}
-impl Pace {
-    pub fn new(rate: u64, burst: u64) -> Self {
-        Self {
-            next: Instant::now(),
-            rate,
-            burst: D::from_nanos(burst * 8000 / rate),
-        }
-    }
-    pub fn wait(&mut self, n: usize) {
-        let cost = D::from_nanos(n as u64 * 8000 / self.rate);
-        let now = Instant::now();
-        self.next = self.next.max(now) + cost;
-        if self.next > now + self.burst {
-            thread::sleep(self.next - now - cost);
-        }
-    }
-}
 // Spend at most one batch of credit after idle. Charge before sending so a
 // delayed wakeup cannot create an additional burst.
 pub struct BatchPace {
@@ -93,6 +70,7 @@ pub struct DatagramStats {
     pub lost_local: u64,
     pub sent_bytes: u64,
     pub received_bytes: u64,
+    pub gro_packets: u64,
 }
 
 pub fn open<'a>(c: C, b: &'a mut [u8]) -> Option<&'a mut [u8]> {
@@ -108,18 +86,12 @@ pub fn open<'a>(c: C, b: &'a mut [u8]) -> Option<&'a mut [u8]> {
         )
         .ok()
 }
-pub fn payload(p: &[u8]) -> Option<&[u8]> {
-    match p.get(4..6)? {
-        [241, 0] => shard(&p[6..]),
-        [242, 0] => None,
-        _ => Some(p),
-    }
-    .filter(|v| v.len() >= 24)
+// Authenticated out-of-band message, shorter than any KCP segment.
+const CLOSE: &[u8; 8] = b"SRLYEND1";
+pub fn close_conv(p: &[u8]) -> Option<u32> {
+    Some(u32::from_be_bytes(p.strip_prefix(CLOSE)?.try_into().ok()?))
 }
-fn shard(b: &[u8]) -> Option<&[u8]> {
-    b.get(2..u16::from_le_bytes(b.get(..2)?.try_into().ok()?) as usize)
-}
-const MAX_BATCH: usize = 8;
+pub const MAX_BATCH: usize = 8;
 struct Tx {
     c: C,
     udp: Arc<UdpSocket>,
@@ -132,14 +104,11 @@ struct Tx {
     lens: [usize; MAX_BATCH],
     used: usize,
     stats: DatagramStats,
-    pace: Option<BatchPace>,
-    uncapped_probe: bool,
-    rate: u64,
     #[cfg(target_os = "linux")]
     gso: bool,
 }
 impl Tx {
-    fn packet(&mut self, head: Option<(u32, u8)>, body: &[u8]) -> io::Result<()> {
+    fn packet(&mut self, body: &[u8]) -> io::Result<()> {
         if self.remaining == 0 {
             self.rng
                 .fill(self.random.as_flattened_mut())
@@ -150,16 +119,8 @@ impl Tx {
         let nonce = self.random[self.remaining];
         let b = &mut self.slots[self.used];
         b[..12].copy_from_slice(&nonce);
-        let off = if let Some((seq, t)) = head {
-            b[12..16].copy_from_slice(&seq.to_le_bytes());
-            b[16] = t;
-            b[17] = 0;
-            18
-        } else {
-            12
-        };
-        let end = off + body.len();
-        b[off..end].copy_from_slice(body);
+        let end = 12 + body.len();
+        b[12..end].copy_from_slice(body);
         let tag = self
             .c
             .tx_key
@@ -183,7 +144,7 @@ impl Tx {
         }
         self.lens[self.used] = end + 16;
         self.used += 1;
-        if self.used == self.c.batch {
+        if self.used == MAX_BATCH {
             self.flush_batch()
         }
         Ok(())
@@ -244,19 +205,12 @@ impl Tx {
         let dst = self.dst.unwrap();
         let overhead = self.ip_overhead;
         let cost = self.lens[..n].iter().sum::<usize>() + n * overhead;
-        if !self.uncapped_probe {
-            if let Some(pace) = &mut self.pace {
-                pace.wait(cost, self.rate, self.c.batch * 1548);
-            }
-            if self.c.smooth {
-                self.c.smooth_wire.lock().unwrap().wait(
-                    cost,
-                    self.c.wire_limit,
-                    self.c.batch * 1548,
-                );
-            } else {
-                self.c.wire.lock().unwrap().wait(cost);
-            }
+        if self.c.wire_limit != 0 {
+            self.c
+                .pace
+                .lock()
+                .unwrap()
+                .wait(cost, self.c.wire_limit, MAX_BATCH * 1548);
         }
         #[cfg(target_os = "linux")]
         let sent = self.send_linux(dst, n);
@@ -285,11 +239,7 @@ impl Tx {
 }
 
 pub struct Output {
-    data: usize,
     tx: Tx,
-    seq: u32,
-    rs: Option<Arc<RS>>,
-    shards: Vec<Vec<u8>>,
 }
 impl Write for Output {
     fn flush(&mut self) -> io::Result<()> {
@@ -297,64 +247,18 @@ impl Write for Output {
         Ok(())
     }
     fn write(&mut self, b: &[u8]) -> io::Result<usize> {
-        let Some(rs) = &self.rs else {
-            self.tx.packet(None, b)?;
-            return Ok(b.len());
-        };
-        let i = self.seq as usize % self.shards.len();
-        let slot = &mut self.shards[i];
-        slot.clear();
-        slot.extend_from_slice(&((b.len() + 2) as u16).to_le_bytes());
-        slot.extend_from_slice(b);
-        self.tx.packet(Some((self.seq, 241)), slot)?;
-        self.seq += 1;
-        if i + 1 == self.data {
-            let n = self.shards[..=i].iter().map(Vec::len).max().unwrap();
-            for s in &mut self.shards {
-                s.resize(n, 0)
-            }
-            rs.encode(&mut self.shards).map_err(io::Error::other)?;
-            for s in &self.shards[i + 1..] {
-                self.tx.packet(Some((self.seq, 242)), s)?;
-                self.seq += 1;
-            }
-            if self.seq > u32::MAX - self.shards.len() as u32 {
-                self.seq = 0
-            }
-        }
+        self.tx.packet(b)?;
         Ok(b.len())
     }
 }
-type Group = (u32, Vec<Option<Vec<u8>>>);
 pub struct Session {
     pub k: kcp::Kcp<Output>,
     start: Instant,
-    rs: Option<Arc<RS>>,
-    groups: HashMap<u32, Group>,
     pub c: C,
-    pub policy: Policy,
-    ceiling: u64,
 }
 impl Session {
-    pub fn new(
-        c: C,
-        udp: Arc<UdpSocket>,
-        dst: Option<Reply>,
-        conv: u32,
-        policy: Policy,
-    ) -> Result<Self> {
-        let cfg = if dst.is_none() && c.auto {
-            policy.for_receiver()
-        } else {
-            policy
-        };
-        let rs = if cfg.data > 0 {
-            Some(Arc::new(RS::new(cfg.data, cfg.parity)?))
-        } else {
-            None
-        };
+    pub fn new(c: C, udp: Arc<UdpSocket>, dst: Option<Reply>, conv: u32) -> Result<Self> {
         let out = Output {
-            data: cfg.data,
             tx: Tx {
                 c,
                 ip_overhead: if udp.local_addr()?.is_ipv4() { 28 } else { 48 },
@@ -367,124 +271,68 @@ impl Session {
                 lens: [0; MAX_BATCH],
                 used: 0,
                 stats: DatagramStats::default(),
-                pace: None,
-                uncapped_probe: false,
-                rate: c.wire_limit,
                 #[cfg(target_os = "linux")]
-                gso: c.gso,
+                gso: true,
             },
-            seq: 0,
-            rs: rs.clone(),
-            shards: vec![vec![]; cfg.data + cfg.parity],
         };
-        let mut k = kcp::Kcp::new_stream(conv, out);
-        k.set_mtu(cfg.mtu - 28 - if cfg.data > 0 { 8 } else { 0 })?;
-        k.set_wndsize(cfg.snd, cfg.rcv);
-        k.set_nodelay(cfg.nd, cfg.interval as _, cfg.resend, cfg.nc);
-        k.set_rx_minrto(cfg.min_rto);
+        let mut k = kcp::Kcp::new(conv, out, dst.is_some())?;
         k.update(0)?;
         Ok(Self {
             k,
-            policy,
-            ceiling: c.wire_limit,
             start: Instant::now(),
-            rs,
-            groups: HashMap::new(),
             c,
         })
+    }
+    pub fn wait_time(&self) -> D {
+        D::from_millis(
+            self.k
+                .wait_ms(self.start.elapsed().as_millis() as u32)
+                .into(),
+        )
     }
     pub fn tick(&mut self) -> Result<()> {
         self.k.update(self.start.elapsed().as_millis() as u32)?;
         Ok(())
     }
+    pub fn start_live(&mut self) {
+        let peer = self.k.output().tx.dst.expect("source peer").peer.ip();
+        self.k.start_live(peer.to_canonical());
+    }
+    pub fn flush(&mut self) -> Result<()> {
+        self.k.flush(self.start.elapsed().as_millis() as u32)
+    }
     pub fn send(&mut self, b: &[u8]) -> Result<()> {
         self.k.send(b)?;
-        self.k.flush()?;
+        self.flush()?;
         Ok(())
     }
-    pub fn limit(&mut self, rate: u64) {
-        let rate = rate.clamp(crate::tune::MIN_UPLINK, self.ceiling);
-        let tx = &mut self.k.output_mut().tx;
-        tx.rate = rate;
-        if rate < self.c.wire_limit {
-            tx.pace.get_or_insert_with(BatchPace::new);
-        } else {
-            tx.pace = None;
+    pub fn close_live(&mut self) {
+        let mut msg = [0; 12];
+        msg[..8].copy_from_slice(CLOSE);
+        msg[8..].copy_from_slice(&self.k.conv().to_be_bytes());
+        // No further ACKs after the player exits. Use independent nonces
+        // and tolerate lost notifications without waiting on the HTTP thread.
+        for _ in 0..3 {
+            let _ = self.k.output_mut().tx.packet(&msg);
         }
     }
-
-    pub fn disable_pacing_for_probe(&mut self) {
-        self.k.output_mut().tx.uncapped_probe = true;
+    pub fn add_gro(&mut self, n: u64) {
+        self.k.output_mut().tx.stats.gro_packets += n;
     }
-
-    pub fn set_wire_ceiling(&mut self, rate: u64) {
-        self.ceiling = rate.min(self.c.wire_limit);
-        self.limit(self.ceiling);
-    }
-    pub fn wire_ceiling(&self) -> u64 {
-        self.ceiling
-    }
-
     pub fn datagrams(&self) -> DatagramStats {
         self.k.output().tx.stats
     }
 
-    pub fn rate(&self) -> u64 {
-        self.k.output().tx.rate
-    }
-
     pub fn input(&mut self, p: &[u8]) {
-        if let Some(body) = payload(p) {
-            if self.k.input(body).is_err() {
-                return;
-            }
+        if self
+            .k
+            .input(p, self.start.elapsed().as_millis() as u32)
+            .is_err()
+        {
+            return;
         }
         let tx = &mut self.k.output_mut().tx;
         tx.stats.received += 1;
         tx.stats.received_bytes += (p.len() + 28 + tx.ip_overhead) as u64;
-        let Some(rs) = &self.rs else { return };
-        if !matches!(p.get(4..6), Some([241 | 242, 0])) {
-            return;
-        }
-        let seq = u32::from_le_bytes(p[..4].try_into().unwrap());
-        let size = (self.policy.data + self.policy.parity) as u32;
-        let group = seq / size;
-        let i = (seq % size) as usize;
-        if (i < self.policy.data) != (p[4] == 241) {
-            return;
-        }
-        let (id, parts) = self
-            .groups
-            .entry(group % 32)
-            .or_insert_with(|| (group, vec![None; size as usize]));
-        if *id != group {
-            *id = group;
-            parts.clear();
-            parts.resize(size as usize, None)
-        }
-        if parts.is_empty() || parts[i].is_some() {
-            return;
-        }
-        parts[i] = Some(p[6..].to_vec());
-        if parts.iter().flatten().count() < self.policy.data {
-            return;
-        }
-        let missing: Vec<_> = (0..self.policy.data)
-            .filter(|&j| parts[j].is_none())
-            .collect();
-        if !missing.is_empty() {
-            let n = parts.iter().flatten().map(Vec::len).max().unwrap();
-            for v in parts.iter_mut().flatten() {
-                v.resize(n, 0)
-            }
-            if rs.reconstruct_data(&mut *parts).is_ok() {
-                for j in missing {
-                    if let Some(b) = parts[j].as_deref().and_then(shard) {
-                        let _ = self.k.input(b);
-                    }
-                }
-            }
-        }
-        parts.clear();
     }
 }

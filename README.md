@@ -10,12 +10,18 @@ StreamRelay is an **HTTP MPEG-TS live-stream relay for OpenWrt**. It targets bur
 
 | | Direct TCP relay | StreamRelay |
 | --- | --- | --- |
-| Between sites | Uses the operating system’s TCP retransmission and congestion control. Missing segments hold up in-order delivery. | Still delivers in order, but lets you tune KCP retransmission and send windows. Optional FEC can recover some losses without waiting for a retransmission. |
-| When to use it | Prefer it on stable links: simpler deployment and less overhead. | Worth testing when burst loss is causing stalls. Both ends need UDP connectivity; FEC and retransmissions consume extra bandwidth, and neither solves a sustained capacity shortage. |
+| Between sites | Uses the operating system’s TCP retransmission and congestion control. Missing segments hold up in-order delivery. | Uses fixed KCP settings for retransmission and in-order delivery. |
+| When to use it | Prefer it on stable links: simpler deployment and less overhead. | Worth testing when burst loss is causing stalls. Both ends need UDP connectivity. Retransmissions consume extra bandwidth and cannot solve a sustained capacity shortage. |
 
 Players still use ordinary HTTP. StreamRelay changes **how the two sites exchange data**, not the player or video format.
 
 ## Quick start
+
+Upgrade both peers and LuCI together. The Rust relay uses upstream KCP with a 1420-byte UDP payload limit including encryption, a 10 ms interval and receive windows of 2048. Source and receiver use send windows of 2048 and 768 respectively. Both use a fast resend threshold of 3. KCP adjusts its RTO based on RTT and its variation. The live sender starts with a 70 ms floor or reuses a floor learned for the same peer IP within 120 seconds. It groups first-transmission ACK delays into 10 ms buckets and keeps each peak. With at least 1,000 samples in the last 30 seconds, it targets P99.9 plus 10 ms once per second, bounded below by 30 ms. Increases apply immediately and decreases are limited to 1 ms per second. The result stays in memory. The receiver and non-live sessions use the upstream no-delay minimum.
+
+FEC, parameter synchronization, automatic speed tests and media pacing have been removed. The relay ignores UCI settings for removed features. Remove their standalone flags. Existing manual upload limits still apply. KCP congestion control is disabled. Bursts can saturate a shared uplink, so consider queue management on the router.
+
+Linux receivers use UDP GRO when available and authenticate each datagram separately. The KCP timeout counter excludes fast retransmissions. The separate receive queue, PCR estimates and live.jsonl history have been removed.
 
 1. **Install on both routers.** Open a successful build in **GitHub Actions** and download the artifact matching your firmware and architecture. Check its checksum, then install `streamrelay` followed by `luci-app-streamrelay`. Builds are available for Filogic (`aarch64_cortex-a53`), with IPK for OpenWrt 24.10.5 and APK for 25.12.2.
 2. **Set up the source.** In LuCI, go to **Services → StreamRelay**, choose **Source**, and enter the original HTTP M3U playlist URL. Leave the UDP listen port at `2100` to start. Click **Generate random key** once.
@@ -32,10 +38,8 @@ Allow the receiver to reach the source’s UDP port. Keep the receiver’s HTTP 
 | UDP listen port / Source KCP port | Both ends use the same tunnel port. Enter the IP or hostname separately. |
 | Shared key | Must match on both routers. Keep it out of screenshots and public configs. |
 | Local HTTP port | The port the player uses to reach the receiver. |
-| Startup delay / Receive and send buffers | Startup delay lets the receiver build a small reserve; the buffer settings cap queue sizes. |
-| Automatic tuning / Retune | Chooses transport settings and the upload limit automatically. Retune after a network change. |
-| Maximum upload speed | Manual send limit. Retransmissions and parity packets count against the bandwidth budget. |
-| FEC / MTU / Windows / Retransmission | Control redundancy, packet size, data in flight, and when to resend. Start with automatic tuning. |
+| Startup delay / Send buffer | The receiver waits before starting playback. The send buffer limits the upstream queue. |
+| Maximum upload speed (Mbps) | Source only. Set `wire_mbps` or `--wire` to 0 (default) for unlimited upload, or 1–65535 to cap aggregate KCP traffic including retransmissions and IP/UDP headers. |
 
 **Not connected?** Check both services are running, then check the source address, UDP port, firewall, and key. **Connected but not playing?** Try opening the original playlist and one channel from the source network, then check **Runtime log** on both ends.
 

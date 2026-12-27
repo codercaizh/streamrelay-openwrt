@@ -1,6 +1,6 @@
 # Third-party code
 
-`vendor/kcp/` contains a modified copy of the Rust KCP crate, version 0.6.0. Its upstream repository and original authors are recorded in `vendor/kcp/Cargo.toml`. The original MIT notice is preserved in `vendor/kcp/LICENSE`. Do not remove that notice when redistributing the source or binaries.
+The Rust relay builds the unmodified [upstream KCP implementation by Lin Wei](https://github.com/skywind3000/kcp/tree/b1a7a2101dcbb96017681a500d6b82bbe5a88766) in `vendor/kcp/` under its [MIT license](vendor/kcp/LICENSE). Verify the source and license with `sha256sum -c tests/kcp.sha256`.
 
 The OpenWrt packages install the following notices under `/usr/share/licenses/streamrelay/`:
 

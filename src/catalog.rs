@@ -1,5 +1,6 @@
 use super::*;
 use regex::{Captures, Regex};
+use std::sync::LazyLock;
 use url::{Position, Url};
 pub const LIST: &str = "playlist-v1_____________________";
 pub const GUIDE: &str = "epg-v1__________________________";
@@ -11,7 +12,21 @@ pub struct Catalog {
     pub ids: HashMap<String, String>,
     pub names: HashMap<String, String>,
     pub assets: HashMap<String, String>,
-    pub text: String,
+    pub text: Arc<str>,
+    rendered: Mutex<Option<(SocketAddr, Arc<str>)>>,
+}
+impl Catalog {
+    pub fn local_list(&self, addr: SocketAddr) -> Arc<str> {
+        let mut last = self.rendered.lock().unwrap();
+        if let Some((key, text)) = &*last
+            && *key == addr
+        {
+            return text.clone();
+        }
+        let text: Arc<str> = render(&self.text, &format!("http://{addr}")).into();
+        *last = Some((addr, text.clone()));
+        text
+    }
 }
 pub fn logo(s: &str) -> bool {
     s.len() == 32
@@ -74,34 +89,38 @@ fn display_name(line: &str) -> Option<String> {
             .collect(),
     )
 }
+// ASCII attribute keys, UTF-8 values. Compile each expression once.
+static GUIDE_ATTR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i-u:[ \t]+(?:x-tvg-url|url-tvg|tvg-url)[ \t]*=[ \t]*)"([^"]*)""#).unwrap()
+});
+static LOGO_ATTR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?i-u:[ \t]+tvg-logo[ \t]*=[ \t]*)"([^"]*)""#).unwrap());
 pub fn source_list(b: &[u8], base: &str, epg: &str) -> Result<Catalog> {
     let base = Url::parse(base)?;
     ensure!(web(&base));
     let mut lines = parse(b)?;
     let mut cat = Catalog::default();
-    let guide = Regex::new(r#"(?i)(?:x-tvg-url|url-tvg|tvg-url)="([^"]*)""#)?;
-    let logo = Regex::new(r#"(?i)tvg-logo="([^"]*)""#)?;
-    let mut target = epg.to_string();
-    if epg.is_empty()
-        && let Some(m) = guide.captures(&lines[0])
-        && let Ok(u) = base.join(&m[1])
-        && web(&u)
-    {
-        if base.origin() == u.origin() {
-            target = u.into()
-        } else {
-            lines[0] = guide
-                .replace_all(&lines[0], regex::NoExpand(&format!("x-tvg-url=\"{u}\"")))
-                .into_owned()
+    let mut target = (!epg.is_empty()).then(|| epg.to_owned());
+    let header = GUIDE_ATTR.replace_all(&lines[0], |m: &Captures<'_>| {
+        if target.is_some() {
+            return String::new();
         }
+        let Some(u) = base.join(&m[1]).ok().filter(web) else {
+            return m[0].to_owned();
+        };
+        if u.origin() != base.origin() {
+            return format!(" x-tvg-url=\"{u}\"");
+        }
+        target = Some(u.into());
+        String::new()
+    });
+    if let std::borrow::Cow::Owned(h) = header {
+        lines[0] = h;
     }
-    if !target.is_empty() {
-        ensure!(web(&Url::parse(&target)?));
-        cat.assets.insert(GUIDE.into(), target);
-        lines[0] = format!(
-            "{} x-tvg-url=\"/epg.xml\"",
-            guide.replace_all(&lines[0], "")
-        )
+    if let Some(url) = target {
+        ensure!(web(&Url::parse(&url)?));
+        cat.assets.insert(GUIDE.into(), url);
+        lines[0].push_str(" x-tvg-url=\"/epg.xml\"");
     }
     let mut name = None;
     for l in &mut lines {
@@ -113,22 +132,25 @@ pub fn source_list(b: &[u8], base: &str, epg: &str) -> Result<Catalog> {
             if v.starts_with("#EXTINF:") {
                 name = display_name(v);
             }
-            *l = logo
-                .replace_all(l, |m: &Captures| {
-                    if !m[1].is_empty()
-                        && let Ok(u) = base.join(&m[1])
-                        && web(&u)
-                    {
-                        if u.origin() != base.origin() {
-                            return format!("tvg-logo=\"{u}\"");
-                        }
-                        let id = format!("l{}", &token(&u)[..31]);
-                        cat.assets.insert(id.clone(), u.into());
-                        return format!("tvg-logo=\"/logo/{id}\"");
-                    }
-                    m[0].to_string()
-                })
-                .into_owned();
+            let rewritten = LOGO_ATTR.replace_all(l, |m: &Captures<'_>| {
+                let Some(u) = base
+                    .join(&m[1])
+                    .ok()
+                    .filter(web)
+                    .filter(|_| !m[1].is_empty())
+                else {
+                    return m[0].to_owned();
+                };
+                if u.origin() != base.origin() {
+                    return format!(" tvg-logo=\"{u}\"");
+                }
+                let id = format!("l{}", &token(&u)[..31]);
+                cat.assets.insert(id.clone(), u.into());
+                format!(" tvg-logo=\"/logo/{id}\"")
+            });
+            if let std::borrow::Cow::Owned(line) = rewritten {
+                *l = line;
+            }
         } else {
             let u = base.join(v)?;
             ensure!(
@@ -143,7 +165,7 @@ pub fn source_list(b: &[u8], base: &str, epg: &str) -> Result<Catalog> {
             cat.ids.insert(id, u.into());
         }
     }
-    cat.text = lines.join("\n");
+    cat.text = lines.join("\n").into();
     ensure!(!cat.ids.is_empty() && cat.text.len() <= M3U);
     Ok(cat)
 }
@@ -156,38 +178,49 @@ pub fn receiver_list(b: &[u8], lan: &str) -> Result<Catalog> {
         if v.starts_with("#EXTINF:") {
             name = display_name(v);
         }
-        if v.is_empty() || v.starts_with('#') {
-            *l = l
-                .replace("=\"/epg.xml\"", &format!("=\"{lan}/epg.xml\""))
-                .replace("tvg-logo=\"/logo/", &format!("tvg-logo=\"{lan}/logo/"))
-        } else {
+        if !v.is_empty() && !v.starts_with('#') {
             let id = v.strip_prefix("/live/").context("channel")?;
             ensure!(id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()));
             if let Some(name) = name.take() {
                 cat.names.entry(id.into()).or_insert(name);
             }
             cat.ids.insert(id.into(), String::new());
-            *l = format!("{lan}{v}")
+            *l = v.to_owned();
         }
     }
     ensure!(!cat.ids.is_empty());
-    cat.text = lines.join("\n");
+    cat.text = render(&lines.join("\n"), lan).into();
     Ok(cat)
+}
+// The cached list has already been validated and indexed. Only add the
+// listener address for the interface on which the player connected.
+pub fn render(text: &str, lan: &str) -> String {
+    if lan.is_empty() {
+        return text.to_owned();
+    }
+    text.replace("\n/live/", &format!("\n{lan}/live/"))
+        .replace("=\"/epg.xml\"", &format!("=\"{lan}/epg.xml\""))
+        .replace("tvg-logo=\"/logo/", &format!("tvg-logo=\"{lan}/logo/"))
 }
 pub fn upstream(raw: &str, timeout: Option<D>) -> Result<impl Read + Send + use<>> {
     ensure!(web(&Url::parse(raw)?));
-    let cfg = ureq::Agent::config_builder()
-        .proxy(None)
-        .max_redirects(0)
-        .timeout_global(timeout)
-        .timeout_connect(Some(5 * SEC))
-        .timeout_recv_response(Some(5 * SEC))
-        .timeout_per_read(Some(DEAD))
-        .build();
-    let r = ureq::Agent::new_with_config(cfg)
-        .get(raw)
-        .header("Connection", "close")
-        .call()?;
+    static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+        ureq::Agent::config_builder()
+            .proxy(None)
+            .max_redirects(0)
+            .timeout_connect(Some(5 * SEC))
+            .timeout_recv_response(Some(5 * SEC))
+            .timeout_per_read(Some(DEAD))
+            .build()
+            .into()
+    });
+    let request = AGENT.get(raw).config().timeout_global(timeout).build();
+    let r = if timeout.is_some() {
+        request
+    } else {
+        request.header("Connection", "close")
+    }
+    .call()?;
     ensure!(r.status() == 200);
     Ok(r.into_body().into_reader())
 }
@@ -257,4 +290,21 @@ fn invalid_or_oversize_catalogs_are_rejected() {
         assert!(source_list(input, base, "").is_err());
     }
     assert!(source_list(&vec![b'a'; M3U + 1], base, "").is_err());
+}
+
+#[test]
+fn quoted_attributes() {
+    let input = br#"#EXTM3U URL-TVG="guide.xml"
+#EXTINF:0 tvg-name="A, B" TVG-LOGO="icons/a.png" note="yes",One
+/channel
+"#;
+    let c = source_list(input, "https://example.org/list", "").unwrap();
+    assert_eq!(c.assets.len(), 2);
+    assert!(c.text.contains(r#"tvg-name="A, B" tvg-logo="/logo/"#));
+    assert!(c.text.contains(r#"note="yes",One"#));
+    let list = receiver_list(c.text.as_bytes(), "").unwrap();
+    let text = render(&list.text, "http://[::1]:5142");
+    assert!(text.contains("http://[::1]:5142/live/"));
+    assert!(text.contains("http://[::1]:5142/logo/"));
+    assert!(text.contains("http://[::1]:5142/epg.xml"));
 }

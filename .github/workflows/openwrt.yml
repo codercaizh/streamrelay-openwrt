@@ -27,12 +27,12 @@ jobs:
           cargo build --locked
           rustc --edition=2024 tests/origin.rs -o target/test-origin
           python3 tests/probe.py "$PWD/target/debug/streamrelay"
-          python3 tests/policy.py "$PWD/target/debug/streamrelay" "$PWD/target/test-origin"
+          sha256sum -c tests/kcp.sha256
           python3 tests/ack-liveness.py "$PWD/target/debug/streamrelay" "$PWD/target/test-origin"
           python3 tests/buffer-telemetry.py "$PWD/target/debug/streamrelay"
           python3 tests/live-eof.py "$PWD/target/debug/streamrelay"
           cargo build --locked --release
-          python3 tests/auto-tune.py "$PWD/target/release/streamrelay"
+          python3 tests/live-eof.py "$PWD/target/release/streamrelay"
       - name: LuCI behavior and shell syntax
         run: |
           python3 scripts/audit-public.py

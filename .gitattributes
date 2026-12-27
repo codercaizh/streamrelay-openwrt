@@ -1,1 +1,2 @@
+vendor/kcp/** -text -whitespace
 docs/third-party/** -whitespace

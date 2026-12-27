@@ -16,8 +16,7 @@ with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     key = root / 'key'
     key.write_bytes(os.urandom(32))
-    common = ['-key', key, '-auto-policy', '1', '-probe', '1', '-ack-liveness', '1',
-              '-aes-bits', '128', '-fec-data', '0', '-fec-parity', '0']
+    common = ['-key', key, ]
     processes = []
     def status(role):
         return json.loads((root/role).read_text())
@@ -60,6 +59,8 @@ with tempfile.TemporaryDirectory() as tmp:
             final = status('receiver')
             assert final['probe']['activity']=='stream' and final['probe']['state']=='connected', final
             assert status('source')['session']['acked_bytes'] > 10_000_000
+        # A normal player disconnect must beat the 7-second ACK timeout.
+        wait(lambda: not status('source')['streaming'], 3)
         wait(lambda: status('receiver')['probe']['sent'] > idle_sent
              and status('receiver')['probe']['activity']=='probe', 8)
         print('PASS 64 seconds without a live heartbeat, ACK progress sustained playback, idle probe resumed')

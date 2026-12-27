@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as folder, socket.socket(socket.AF_INET6,sock
     thread.start()
     d=Path(folder)
     (d/'key').write_bytes(os.urandom(32))
-    flags=['-probe','1','-key',str(d/'key'),'-aes-bits','128','-origin','http://127.0.0.1:36929','-fec-data','0','-fec-parity','0']
+    flags=['-key',str(d/'key'),'-origin','http://127.0.0.1:36929']
     source=subprocess.Popen([sys.argv[1],'-mode','source','-listen','[::1]:36920','-stats',str(d/'s'),*flags])
     time.sleep(.25)
     receiver=subprocess.Popen([sys.argv[1],'-mode','receiver','-remote','[::1]:36921','-listen','127.0.0.1:36922','-stats',str(d/'r'),*flags])

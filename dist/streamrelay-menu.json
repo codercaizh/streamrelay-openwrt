@@ -2,7 +2,7 @@
   "admin/services/streamrelay": {
     "title": "StreamRelay",
     "order": 60,
-    "action": {"type":"view","path":"streamrelay"},
+    "action": {"type":"view","path":"streamrelay_v019_1"},
     "depends": {"acl":["luci-app-streamrelay"]}
   }
 }

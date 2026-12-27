@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory() as d:
     key.write_bytes(os.urandom(32))
     stat = root/'receiver'
     source_stat = root/'source'
-    common = ['-key',key,'-fec-data','0','-fec-parity','0','-auto-policy','1','-ack-liveness','1','-probe','1']
+    common = ['-key',key,]
     source_ready = threading.Event()
     tx = subprocess.Popen([binary,'-mode','source','-listen',f'{listen_host}:{port}','-stats',source_stat,
                            '-origin',f'http://127.0.0.1:{origin.server_port}',*common],
@@ -104,19 +104,18 @@ with tempfile.TemporaryDirectory() as d:
                     packet_index += 1
                 status = json.loads(stat.read_text())
                 a = status.get('session',{})
-                if a.get('estimated_buffer_ms') is not None:
+                if a.get('startup_wait_ms'):
+                    assert 'estimated_buffer_ms' not in a and 'pcr_pid' not in a
+                    assert status['rcvwnd']==2048 and a['gro_packets']>=0
                     assert status['prebuffer_ms']==500 and status['cpu_pct']>=0
                     assert status['probe']['heartbeat_age_ms']>=0
                     assert a['channel']=='测试频道 HD'
                     assert json.loads(source_stat.read_text())['session']['channel']=='测试频道 HD'
-                    snapshots[status['ts']] = (a['startup_wait_ms'],a['estimated_buffer_ms'],a['estimated_buffer_low_ms'])
-        values = list(snapshots.values())
-        print('samples (startup, remaining, low) in ms:', values)
-        assert len(values)>=5 and all(500<=w<750 and 0<=lo<=v for w,v,lo in values)
-        assert max(v for _,v,_ in values)>=350
-        assert min(lo for _,_,lo in values)<=200
-        assert values[-1][1]>=350
-        print(f'PASS all {packet_index} synthetic TS packets were byte-identical; buffer recovers')
+                    snapshots[status['ts']] = (a['startup_wait_ms'],a['http_bytes'])
+        values=list(snapshots.values())
+        assert len(values)>=5 and all(500<=w<750 for w,_ in values),values
+        assert values[-1][1]>values[0][1]>0
+        print(f'PASS all {packet_index} synthetic TS packets were byte-identical after the pause')
         with get(next_channel,timeout=5) as play:
             deadline = time.monotonic() + 4
             while time.monotonic() < deadline:

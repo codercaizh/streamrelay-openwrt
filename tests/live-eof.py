@@ -39,11 +39,11 @@ with tempfile.TemporaryDirectory() as d, ThreadingHTTPServer(("127.0.0.1", 0), O
     remote = f"127.0.0.1:{free_port(socket.AF_INET, socket.SOCK_DGRAM, '127.0.0.1')}"
     address = f"127.0.0.1:{free_port(socket.AF_INET, socket.SOCK_STREAM, '127.0.0.1')}"
     base = f"http://{address}"
-    standard = [sys.argv[1], "-key", str(key), "-aes-bits", "128", "-ack-liveness", "1", "-auto-policy", "1", "-fec-data", "0", "-fec-parity", "0"]
+    standard = [sys.argv[1], "-key", str(key), ]
     procs = []
     try:
         procs.append(subprocess.Popen(standard + ["-mode", "source", "-listen", remote, "-origin", f"http://127.0.0.1:{server.server_port}"]))
-        procs.append(subprocess.Popen(standard + ["-mode", "receiver", "-listen", "[::]:" + address.rsplit(":", 1)[1], "-remote", remote, "-prebuffer-ms", "500", "-recv-mib", "1", "-chunk-size", "1024"]))
+        procs.append(subprocess.Popen(standard + ["-mode", "receiver", "-listen", "[::]:" + address.rsplit(":", 1)[1], "-remote", remote, "-prebuffer-ms", "500", ]))
         for _ in range(50):
             try:
                 with GET(base + "/health", timeout=0.5) as response:

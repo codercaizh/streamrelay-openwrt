@@ -16,15 +16,15 @@ use std::{
     time::{Duration as D, Instant, SystemTime, UNIX_EPOCH},
 };
 mod catalog;
+mod datagram;
 mod dns;
+mod kcp;
 mod monitor;
-mod policy;
 mod probe;
-use policy::Policy;
 mod receiver;
 mod reply;
+mod rto;
 mod source;
-mod tune;
 mod wire;
 
 const FRAMED_LIVE: u8 = 4;
@@ -111,40 +111,12 @@ struct Config {
     args: HashMap<String, String>,
     tx_key: aead::LessSafeKey,
     rx_key: aead::LessSafeKey,
-    bits: usize,
-    batch: usize,
-    gso: bool,
-    collect_ms: u64,
-    chunk_size: usize,
-    mtu: usize,
-    snd: u16,
-    rcv: u16,
-    interval: u32,
-    resend: i32,
-    min_rto: u32,
-    auto: bool,
-    policy: Mutex<policy::Cache>,
-    auto_tune: bool,
-    tune: Mutex<tune::State>,
-    tune_client: Mutex<tune::ClientState>,
-    probing: bool,
-    ack_liveness: bool,
     probe: Mutex<probe::State>,
-    nd: bool,
-    nc: bool,
-    data: usize,
-    parity: usize,
     cap: usize,
-    media: u64,
-    auto_media: bool,
     wire_limit: u64,
-    wire_configured: u64,
-    smooth: bool,
-    adaptive: bool,
+    pace: Mutex<BatchPace>,
     dscp: u8,
     prebuffer: D,
-    wire: Mutex<Pace>,
-    smooth_wire: Mutex<BatchPace>,
     cat: RwLock<Catalog>,
     fetch: Mutex<Option<Instant>>,
 }
@@ -152,18 +124,6 @@ type C = &'static Config;
 impl Config {
     fn get(&self, k: &str) -> &str {
         self.args.get(k).map(String::as_str).unwrap_or("")
-    }
-    fn effective_wire(&self) -> u64 {
-        if self.auto_tune {
-            return self
-                .tune
-                .lock()
-                .unwrap()
-                .wire()
-                .unwrap_or(self.wire_configured)
-                .min(self.wire_limit);
-        }
-        self.wire_limit
     }
     fn client_bind(&self, destination: SocketAddr) -> SocketAddr {
         let ip: IpAddr = if destination.is_ipv4() {
@@ -185,7 +145,8 @@ fn main() -> Result<()> {
                 "StreamRelay — relay an authorized HTTP MPEG-TS source over KCP/UDP\n\n",
                 "Source:   streamrelay --mode source --listen 127.0.0.1:2100 --key PATH --source-playlist URL\n",
                 "Receiver: streamrelay --mode receiver --listen 127.0.0.1:5142 --lan http://127.0.0.1:5142 --remote 127.0.0.1:2100 --key PATH\n\n",
-                "Both ends must use the same key, AES and FEC settings.\n",
+                "Optional source --wire Mbps caps total KCP upload including retransmissions (0 = unlimited).\n",
+                "Both ends must use the same key (AES-128-GCM).\n",
                 "See the README for configuration, access limits and examples."
             ));
             return Ok(());
@@ -204,10 +165,9 @@ fn main() -> Result<()> {
             .trim_start_matches('-');
         let (k, v) = match a.split_once('=') {
             Some((k, v)) => (k, v.to_string()),
-            None if matches!(a, "nodelay" | "nocwnd") => (a, "1".into()),
             None => (a, it.next().context("missing value")?),
         };
-        ensure!("mode auto-tune auto-media tune-cache listen remote origin lan playlist source-playlist epg-url legacy-http key client wire mib mtu sndwnd rcvwnd interval resend min-rto probe auto-policy policy-file history nodelay nocwnd fec-data fec-parity recv-mib stats aes-bits media-mbps tx-batch gso collect-ms chunk-size smooth-pacing adaptive-wire dscp prebuffer-ms ack-liveness".split_whitespace().any(|s|s==k),"unknown flag {k}");
+        ensure!("mode listen remote origin lan source-playlist epg-url key wire mib stats dscp prebuffer-ms".split_whitespace().any(|s|s==k),"unknown flag {k}");
         args.insert(k.to_string(), v);
     }
     let source = match args.get("mode").map(String::as_str) {
@@ -227,36 +187,10 @@ fn main() -> Result<()> {
         ensure!((min..=max).contains(&n), "invalid {k}");
         Ok(n)
     };
-    let flag = |k: &str| match args.get(k).map(String::as_str) {
-        None | Some("true" | "1") => Ok(true),
-        Some("false" | "0") => Ok(false),
-        _ => bail!("invalid {k}"),
-    };
-    let data = num("fec-data", 10, 0, 64)?;
-    let parity = num("fec-parity", 1, 0, 16)?;
-    ensure!(
-        data == 0 && parity == 0 || data >= 2 && parity >= 1,
-        "invalid FEC"
-    );
     let key = fs::read(args.get("key").context("key required")?)?;
-    let bits = num("aes-bits", key.len() * 8, 128, 256)?;
-    let alg = match bits {
-        128 => &aead::AES_128_GCM,
-        256 => &aead::AES_256_GCM,
-        _ => bail!("invalid AES size"),
-    };
-    ensure!(
-        matches!(key.len(), 16 | 32) && key.len() >= bits / 8,
-        "invalid key length"
-    );
-    // Leave the 256-bit kcp-go profile unchanged. Derive independent
-    // traffic keys for the two directions of the Rust 128-bit profile.
+    ensure!(matches!(key.len(), 16 | 32), "invalid key length");
+    let alg = &aead::AES_128_GCM;
     let traffic_key = |from_source: bool| -> Result<_> {
-        if bits == 256 {
-            return Ok(aead::LessSafeKey::new(
-                aead::UnboundKey::new(alg, &key).map_err(|_| anyhow::anyhow!("invalid key"))?,
-            ));
-        }
         use ring::hkdf::{HKDF_SHA256, Salt};
         let prk = Salt::new(HKDF_SHA256, b"streamrelay/rust-v2/aes128gcm").extract(&key);
         let info: [&[u8]; 1] = [if from_source { b"source" } else { b"receiver" }];
@@ -266,91 +200,24 @@ fn main() -> Result<()> {
         Ok(aead::LessSafeKey::new(output.into()))
     };
     let tx = num("mib", 32, 1, 512)?;
-    let rx = num("recv-mib", 0, 0, 64)?;
-    let manual_wire = args.contains_key("wire");
-    let wire_configured = num(
-        "wire",
-        62,
-        tune::MIN_UPLINK as usize,
-        tune::MAX_UPLINK as usize,
-    )? as u64;
-    let smooth = num("smooth-pacing", 0, 0, 1)? == 1;
-    let adaptive = num("adaptive-wire", 0, 0, 1)? == 1;
-    ensure!(!adaptive || smooth, "adaptive-wire requires smooth-pacing");
-    let auto = num("auto-policy", 0, 0, 1)? == 1;
-    let auto_tune = num("auto-tune", 0, 0, 1)? == 1;
-    let probing = num("probe", 0, 0, 1)? == 1;
-    ensure!(
-        !auto_tune || (source && auto && probing),
-        "auto-tune requires source with auto-policy and probe"
-    );
-    let latest = tune::cached_profile(args.get("tune-cache").map(String::as_str).unwrap_or(""));
-    let wire_limit = if auto_tune {
-        tune::MAX_UPLINK
-    } else if source && !manual_wire {
-        latest.and_then(|p| p.wire).unwrap_or(wire_configured)
-    } else {
-        wire_configured
-    };
     let c: C = Box::leak(Box::new(Config {
         tx_key: traffic_key(source)?,
         rx_key: traffic_key(!source)?,
-        bits,
-        gso: num("gso", 1, 0, 1)? == 1,
-        batch: num("tx-batch", if source { 8 } else { 4 }, 1, 8)?,
-        collect_ms: num("collect-ms", 4, 1, 10)? as _,
-        chunk_size: num("chunk-size", 32768, 1024, 65536)?,
-        mtu: num("mtu", 1420, 576, 1420)?,
-        snd: num("sndwnd", 768, 16, 4096)? as _,
-        rcv: num("rcvwnd", 1536, 16, 4096)? as _,
-        interval: num("interval", 8, 5, 100)? as _,
-        resend: num("resend", 7, 0, 20)? as _,
-        auto,
-        auto_tune,
-        policy: Default::default(),
-        tune: Mutex::new(tune::State::new(latest)),
-        tune_client: Default::default(),
-        probing,
-        ack_liveness: num("ack-liveness", 0, 0, 1)? == 1,
         probe: Default::default(),
-        min_rto: num("min-rto", if flag("nodelay")? { 30 } else { 100 }, 30, 1000)? as u32,
-        nd: flag("nodelay")?,
-        nc: flag("nocwnd")?,
-        data,
-        parity,
-        cap: if source { tx } else { rx },
-        media: num("media-mbps", 49, 10, 100)? as _,
-        auto_media: num("auto-media", 0, 0, 1)? == 1,
-        wire_limit,
-        wire_configured,
-        smooth,
-        adaptive,
+        wire_limit: num("wire", 0, 0, 65535)? as u64,
+        pace: Mutex::new(BatchPace::new()),
+        cap: if source { tx } else { 0 },
         dscp: num("dscp", 0, 0, 63)? as u8,
         prebuffer: D::from_millis(num("prebuffer-ms", 500, 0, 5000)? as u64),
-        wire: Mutex::new(Pace::new(wire_limit, 4096)),
-        smooth_wire: Mutex::new(BatchPace::new()),
         args,
         cat: Default::default(),
         fetch: Default::default(),
     }));
     thread::spawn(move || c.monitor());
     if source {
-        if auto_tune {
-            eprintln!(
-                "tune 等待客户端连接，当前最大上行速度 {} Mbps",
-                c.effective_wire()
-            );
-        } else {
-            eprintln!(
-                "tune 自动协商已关闭，当前最大上行速度 {} Mbps",
-                c.effective_wire()
-            );
-        }
         source::run(c)
     } else {
-        if c.probing {
-            thread::spawn(move || probe::run(c));
-        }
+        thread::spawn(move || probe::run(c));
         receiver::run(c)
     }
 }

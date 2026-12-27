@@ -87,7 +87,7 @@ fn packet(c: C, kind: &[u8; 8], token: &[u8; 16]) -> Result<[u8; 52]> {
     out[36..].copy_from_slice(tag.as_ref());
     Ok(out)
 }
-// Called only after AEAD authentication. Byte 4 cannot be a KCP or FEC command.
+// Called only after AEAD authentication. Byte 4 cannot be a KCP command.
 pub fn respond(c: C, udp: &UdpSocket, reply: Reply, p: &[u8]) -> bool {
     if p.len() != 24 || !p.starts_with(PING) {
         return false;
@@ -104,11 +104,6 @@ pub fn respond(c: C, udp: &UdpSocket, reply: Reply, p: &[u8]) -> bool {
     true
 }
 fn ping(c: C, udp: &UdpSocket) -> Result<D> {
-    if c.auto {
-        let start = Instant::now();
-        policy::request(c, udp)?;
-        return Ok(start.elapsed());
-    }
     let mut token = [0; 16];
     SystemRandom::new()
         .fill(&mut token)
@@ -143,60 +138,35 @@ pub fn run(c: C) {
     let mut current: Option<(UdpSocket, SocketAddr)> = None;
     let mut previous = None;
     loop {
-        if c.ack_liveness && ACTIVE.lock().unwrap().is_some() {
+        if ACTIVE.lock().unwrap().is_some() {
             thread::sleep(SEC);
             continue;
         }
         let start = Instant::now();
-        let mut candidates = Vec::new();
-        let mut success = None;
-        if let Some((udp, dst)) = current.take() {
-            if let Ok(rtt) = ping(c, &udp) {
-                success = Some((udp, dst, rtt));
-            } else {
-                candidates = dns::system(remote);
-                candidates.retain(|candidate| *candidate != dst);
-                candidates.insert(0, dst);
-            }
+        let first = current
+            .as_ref()
+            .map(|(_, dst)| *dst)
+            .or_else(|| dns::system(remote).first().copied());
+        let mut success = if let Some((udp, dst)) = current.take() {
+            ping(c, &udp).ok().map(|rtt| (udp, dst, rtt))
         } else {
-            candidates = dns::system(remote);
-            if let Some(&dst) = candidates.first()
-                && let Ok((udp, rtt)) = attempt(c, dst)
-            {
-                success = Some((udp, dst, rtt))
-            }
-        }
-        let mut resolved = !candidates.is_empty();
-        if success.is_none() {
-            if domain {
-                {
-                    let mut pin = receiver::PIN.lock().unwrap();
-                    if pin
-                        .as_ref()
-                        .is_some_and(|(_, addr)| Some(addr) == candidates.first())
-                    {
-                        *pin = None
-                    }
-                }
-                let fresh = dns::fresh(remote);
-                resolved |= !fresh.is_empty();
-                for &dst in candidates.iter().skip(1).chain(&fresh).take(4) {
-                    if candidates.first() == Some(&dst) {
-                        continue;
-                    }
-                    if let Ok((udp, rtt)) = attempt(c, dst) {
-                        success = Some((udp, dst, rtt));
-                        if fresh.contains(&dst) {
-                            dns::RECOVERIES.fetch_add(1, Relaxed);
-                        }
-                        break;
-                    }
+            first.and_then(|dst| attempt(c, dst).ok().map(|(udp, rtt)| (udp, dst, rtt)))
+        };
+        let mut resolved = first.is_some();
+        let mut authoritative = false;
+        if success.is_none() && domain {
+            for (dst, fresh) in dns::alternatives(remote, first) {
+                resolved = true;
+                if let Ok((udp, rtt)) = attempt(c, dst) {
+                    success = Some((udp, dst, rtt));
+                    authoritative = fresh;
+                    break;
                 }
             }
         }
         if let Some((udp, dst, rtt)) = success {
             if domain {
-                *receiver::PIN.lock().unwrap() = Some((Instant::now(), dst));
+                dns::pin(dst, authoritative);
             }
             let mut state = c.probe.lock().unwrap();
             if state.failure.is_some() {
@@ -208,9 +178,6 @@ pub fn run(c: C) {
             }
             previous = Some(dst);
             drop(state);
-            if c.auto {
-                tune::connected(c, dst);
-            }
             current = Some((udp, dst));
         } else {
             let reason = if domain && !resolved {

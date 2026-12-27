@@ -21,7 +21,7 @@ pub fn domain(remote: &str) -> Option<(&str, u16)> {
     Some((host, port.parse().ok()?))
 }
 
-pub fn system(remote: &str) -> Vec<SocketAddr> {
+fn resolve_system(remote: &str) -> Vec<SocketAddr> {
     let Ok(addresses) = remote.to_socket_addrs() else {
         return Vec::new();
     };
@@ -36,6 +36,90 @@ pub fn system(remote: &str) -> Vec<SocketAddr> {
         .collect()
 }
 
+// One remote per process. Only pin endpoints after an authenticated reply.
+pub static PIN: Mutex<Option<(Instant, SocketAddr)>> = Mutex::new(None);
+type Answer = (Vec<SocketAddr>, bool);
+#[derive(Default)]
+struct Lookup {
+    last: Option<(Instant, Vec<SocketAddr>)>,
+    waiters: Vec<ch::Sender<Answer>>,
+}
+// Each process has exactly one configured remote. Coalesce concurrent
+// requests separately so a slow resolver never holds up the other one.
+static LOOKUPS: std::sync::LazyLock<[Mutex<Lookup>; 2]> =
+    std::sync::LazyLock::new(Default::default);
+fn subscribe(remote: &'static str, direct: bool, tx: ch::Sender<Answer>) {
+    let slot = &LOOKUPS[direct as usize];
+    let mut state = slot.lock().unwrap();
+    if let Some((at, addrs)) = &state.last
+        && at.elapsed() < SEC
+    {
+        let _ = tx.try_send((addrs.clone(), direct));
+        return;
+    }
+    state.waiters.push(tx);
+    if state.waiters.len() > 1 {
+        return;
+    }
+    if thread::Builder::new()
+        .spawn(move || {
+            let addrs = if direct {
+                fresh(remote)
+            } else {
+                resolve_system(remote)
+            };
+            let mut state = slot.lock().unwrap();
+            for tx in state.waiters.drain(..) {
+                let _ = tx.try_send((addrs.clone(), direct));
+            }
+            state.last = Some((Instant::now(), addrs));
+        })
+        .is_err()
+    {
+        state.waiters.clear();
+    }
+}
+pub fn system(remote: &'static str) -> Vec<SocketAddr> {
+    if let Ok(addr) = remote.parse::<SocketAddr>() {
+        return vec![addr];
+    }
+    let (tx, rx) = ch::bounded(1);
+    subscribe(remote, false, tx);
+    rx.recv_timeout(2 * SEC).map(|a| a.0).unwrap_or_default()
+}
+pub fn alternatives(
+    remote: &'static str,
+    failed: Option<SocketAddr>,
+) -> impl Iterator<Item = (SocketAddr, bool)> {
+    {
+        let mut pin = PIN.lock().unwrap();
+        if pin.is_some_and(|(_, addr)| Some(addr) == failed) {
+            *pin = None;
+        }
+    }
+    let (tx, rx) = ch::bounded(2);
+    subscribe(remote, false, tx.clone());
+    subscribe(remote, true, tx);
+    let mut seen = vec![];
+    let deadline = Instant::now() + 3 * SEC;
+    std::iter::from_fn(move || rx.recv_deadline(deadline).ok())
+        .flat_map(|(addrs, direct)| addrs.into_iter().map(move |addr| (addr, direct)))
+        .filter(move |(addr, _)| {
+            if Some(*addr) == failed || seen.contains(addr) {
+                return false;
+            }
+            seen.push(*addr);
+            true
+        })
+        .take(4)
+}
+pub fn pin(addr: SocketAddr, authoritative: bool) {
+    *PIN.lock().unwrap() = Some((Instant::now(), addr));
+    if authoritative {
+        RECOVERIES.fetch_add(1, Relaxed);
+        eprintln!("authoritative DNS reconnect succeeded");
+    }
+}
 fn query(
     server: SocketAddr,
     host: &str,
@@ -207,20 +291,12 @@ pub fn worker(name: &str) -> Result<()> {
     Ok(())
 }
 
-static LAST: Mutex<Option<(Instant, String, Vec<SocketAddr>)>> = Mutex::new(None);
 pub static QUERIES: AtomicU64 = AtomicU64::new(0);
 pub static RECOVERIES: AtomicU64 = AtomicU64::new(0);
 pub fn fresh(remote: &str) -> Vec<SocketAddr> {
     let Some((host, port)) = domain(remote) else {
         return vec![];
     };
-    let mut last = LAST.lock().unwrap();
-    if let Some((at, key, v)) = last.as_ref()
-        && key == remote
-        && at.elapsed() < D::from_millis(1000)
-    {
-        return v.clone();
-    }
     QUERIES.fetch_add(1, Relaxed);
     let output = std::env::current_exe()
         .and_then(|exe| Command::new(exe).args(["--authority-aaaa", host]).output());
@@ -237,7 +313,6 @@ pub fn fresh(remote: &str) -> Vec<SocketAddr> {
             })
             .collect();
     }
-    *last = Some((Instant::now(), remote.to_owned(), v.clone()));
     v
 }
 #[cfg(test)]

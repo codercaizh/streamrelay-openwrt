@@ -11,7 +11,7 @@ get_pid() {
 }
 
 case "$1:${2:-}" in
-	list:) printf '%s\n' '{"status":{},"start":{},"stop":{},"retune":{},"set_key":{"hex":"String"},"key_access":{}}';;
+	list:) printf '%s\n' '{"status":{},"start":{},"stop":{},"set_key":{"hex":"String"},"key_access":{}}';;
 	call:status)
 		role="$(/usr/libexec/streamrelay-launch --role)"
 		case "$role" in source|receiver) :;; *) role=unknown;; esac
@@ -38,7 +38,7 @@ case "$1:${2:-}" in
 						break
 					entry=$0
 					entry=substr(entry, index(entry, $i) + length($i)); sub(/^[[:space:]]*/, "", entry)
-					if (entry ~ /^(probe (failed|restored) |negotiation |tune |ready (source|receiver) |catalog channels=|start [0-9a-f]+$|end [0-9a-f]+ bytes=|playlist unavailable|authoritative DNS reconnect succeeded$|Error: Address in use \(os error 98\)$)/)
+					if (entry ~ /^(probe (failed|restored) |ready (source|receiver) |catalog channels=|start [0-9a-f]+$|end [0-9a-f]+ bytes=|playlist unavailable|authoritative DNS reconnect succeeded$|Error: Address in use \(os error 98\)$)/)
 						print $0
 					break
 				}
@@ -91,23 +91,6 @@ case "$1:${2:-}" in
 		json_init
 		json_add_boolean accepted "$ok"
 		[ "$ok" = 0 ] || json_add_string slot "$slot"
-		json_dump
-		;;
-	call:retune)
-		ok=0
-		pid="$(get_pid)" || pid=0
-		telemetry=/var/run/streamrelay/status.json
-		if [ "$pid" -gt 0 ] &&
-		   [ "$(jsonfilter -i "$telemetry" -e '@.pid' 2>/dev/null)" = "$pid" ] &&
-		   [ "$(jsonfilter -i "$telemetry" -e '@.tune.retune_supported' 2>/dev/null)" = true ]; then
-			case "$(jsonfilter -i "$telemetry" -e '@.tune.state' 2>/dev/null)" in
-				waiting|ready|fallback)
-					(umask 077; set -C; : >"/var/run/streamrelay/retune.$pid") 2>/dev/null && ok=1
-					;;
-			esac
-		fi
-		json_init
-		json_add_boolean accepted "$ok"
 		json_dump
 		;;
 	call:start|call:stop)
