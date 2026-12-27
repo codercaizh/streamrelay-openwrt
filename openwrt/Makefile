@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=streamrelay
 PKG_VERSION:=0.20.3
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 PKG_LICENSE:=MIT
 PKG_LICENSE_FILES:=LICENSE
 PKG_BUILD_DIR:=$(BUILD_DIR)/streamrelay-$(PKG_VERSION)
@@ -68,7 +68,7 @@ endef
 
 define Package/luci-app-streamrelay/install
 	$(INSTALL_DIR) $(1)/www/luci-static/resources/view $(1)/usr/share/luci/menu.d $(1)/usr/share/rpcd/acl.d $(1)/usr/libexec/rpcd $(1)/usr/lib/lua/luci/i18n
-	$(INSTALL_DATA) ./files/streamrelay.js $(1)/www/luci-static/resources/view/streamrelay_v019_1.js
+	$(INSTALL_DATA) ./files/streamrelay.js $(1)/www/luci-static/resources/view/streamrelay_v020_3_3.js
 	$(INSTALL_DATA) ./files/streamrelay-menu.json $(1)/usr/share/luci/menu.d/luci-app-streamrelay.json
 	$(INSTALL_DATA) ./files/luci-app-streamrelay.json $(1)/usr/share/rpcd/acl.d/luci-app-streamrelay.json
 	$(INSTALL_BIN) ./files/streamrelay-rpc $(1)/usr/libexec/rpcd/streamrelay
@@ -77,8 +77,15 @@ define Package/luci-app-streamrelay/install
 	$(INSTALL_DATA) ./files/LICENSE $(1)/usr/share/licenses/luci-app-streamrelay/LICENSE
 endef
 
-# Refresh LuCI and register the executable RPC plugin on a live installation.
-# Do not touch the SDK/image builder host when staging a filesystem.
+define Package/streamrelay/postinst
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT:-$${PKG_INSTROOT:-}}" ] && exit 0
+# A fresh install has no old key yet; a missing key must not fail package install.
+/usr/libexec/streamrelay-launch --migrate-key >/dev/null 2>&1 || true
+exit 0
+endef
+
+# Refresh LuCI and register the RPC plugin on a live installation.
 define Package/luci-app-streamrelay/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] && exit 0

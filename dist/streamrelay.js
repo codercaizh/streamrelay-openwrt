@@ -7,7 +7,7 @@
 'require uci';
 
 const call = (method, params) => rpc.declare({object:'streamrelay', method:method, params:params || [], expect:{}});
-const status = call('status'), saveKey = call('set_key',['hex']), keyAccess = call('key_access');
+const status = call('status'), keyAccess = call('key_access');
 const roleLabel = (msg, fallback) => { const label = _(msg); return label === msg ? fallback : label; };
 const fmt = (text, ...values) => { let i = 0; return text.replace(/%s/g, () => String(values[i++])); };
 const logPatterns = [
@@ -112,7 +112,9 @@ return view.extend({
 		return Promise.all([
 			status(),
 			uci.load('streamrelay').then(()=>keyAccess())
-				.then(r=>({allowed:r?.allowed===true,hex:r?.allowed===true?r.hex:undefined}),()=>({allowed:false}))
+				.then(r=>r?.allowed===true
+					? {allowed:true,hex:uci.get('streamrelay','main','key_hex')??r.hex}
+					: {allowed:false},()=>({allowed:false}))
 		]);
 	},
 	render: function(values){
@@ -356,9 +358,9 @@ return view.extend({
 			return originalSave(async()=>{
 				if(cb)await cb();
 				if(!hex)return;
-				const r=await saveKey(hex);
-				if(!r.accepted || !/^[a-z0-9]{6}$/i.test(r.slot))throw Error(_("The key was not saved."));
-				m.data.set('streamrelay','main','key_slot',r.slot);
+				if(!/^[0-9a-f]{64}$/.test(hex))throw Error(_("The key must contain exactly 64 hexadecimal characters."));
+				m.data.set('streamrelay','main','key_hex',hex);
+				m.data.unset('streamrelay','main','key_slot');
 			},silent).then(result=>{
 				if(!hex)return result;
 				savedHex=hex;
@@ -389,7 +391,11 @@ return view.extend({
 		grid.appendChild(cacheCard);
 		cards.forEach(c=>metricGrid.appendChild(c.node));
 		refresh(data);
-		return m.render().then(node=>E('div',{'class':'ik'},[
+		if(!keyAccess.allowed){
+			this.handleSave=this.handleSaveApply=this.handleReset=null;
+		}
+		const settings=keyAccess.allowed?m.render():Promise.resolve(E('p',{},_("This account cannot manage the shared key.")));
+		return settings.then(node=>E('div',{'class':'ik'},[
 			E('style',{},css+layout), E('div',{'class':'ik-hero',role:'region','aria-label':_("StreamRelay overview")},[
 				title,E('div',{'class':'ik-overview-facts'},[E('div',{},[roleFact,' · ',linkFact]),heartbeatFact,usageFact]),version
 			]),

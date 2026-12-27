@@ -60,13 +60,14 @@ async function check(index, translate=chinese, allowed=false) {
             http_gap_ms:18,peak_http_gap_ms:27,out_of_order:0,peak_out_of_order:1,
             http_bytes:2500000,http_mbps:8,transport_generation:1}};
 
-    let tick, current, options={}, tabs=[], sectionTitle, formSection, groupSource=index===0;
+    let tick, current, options={}, tabs=[], sectionTitle, formSection, stateMap, groupSource=index===0;
     const manual={min_rto:'175',nocwnd:'0',wire_mbps:'65'}, updated={};
     const form={Map:class {
-        save(){}
+        constructor(){stateMap=this;}
+        async save(cb){await cb?.();}
         reset(){}
         root={querySelector:()=>null};
-        data={get:(_,id,name)=>manual[name]};
+        data={get:(_,id,name)=>manual[name],set:(_,id,name,value)=>manual[name]=value,unset:(_,id,name)=>delete manual[name]};
         section(_,id,type,title){sectionTitle=title;return formSection={
             tabs:{},
             checkDepends(){return false;},
@@ -125,7 +126,22 @@ async function check(index, translate=chinese, allowed=false) {
         button.attrs.click();
         assert.match(note,translate===english?/Could not generate a key securely/:/无法安全生成密钥/);
         assert.equal(writeCalls,0);
+        key.formvalue=()=>updated.shared_key.toUpperCase();
+        manual.key_slot='Abc123';
+        await stateMap.save();
+        assert.equal(manual.key_hex,updated.shared_key);
+        assert(!('key_slot' in manual));
+        assert.equal(writeCalls,0);
         delete updated.shared_key;
+        key.formvalue=()=> 'invalid';
+        const before=manual.key_hex;
+        await assert.rejects(stateMap.save());
+        assert.equal(manual.key_hex,before);
+    } else {
+        assert.equal(moduleView.handleSave,null);
+        assert(!find(node,x=>x.tag==='form'));
+        assert(!flatten(node).includes('ab'.repeat(32)));
+        return;
     }
     t.probe={state:'connected',age_ms:1000,sent:2,received:2,rtt_ms:index?32:null};
     t.ts+=2;
@@ -294,10 +310,12 @@ function checkLauncher() {
         const base = path.join(d,'etc');
         const runtime = path.join(d,'runtime');
         fs.mkdirSync(base);
-        fs.writeFileSync(path.join(base,'key'), Buffer.alloc(32, 42), { mode:0o600 });
+        const config=path.join(base,'config');
+        fs.writeFileSync(config,'', { mode:0o600 });
         fs.writeFileSync(path.join(d,'uci'), [
             '#!/bin/sh',
             'case "$3" in',
+            'streamrelay.main.key_hex) echo '+('ab'.repeat(32))+';;',
             'streamrelay.main.enabled) [ "$MOCK_ENABLED" = empty ] || printf "%s\\n" "$MOCK_ENABLED";;',
             'streamrelay.main.role) printf "%s\\n" "$MOCK_ROLE";;',
             'streamrelay.main.remote_host) echo 2001:db8::5;;',
@@ -313,6 +331,7 @@ function checkLauncher() {
         fs.writeFileSync(path.join(d,'backend'),'#!/bin/sh\nprintf "%s\\n" "$@"\n',{mode:0o700});
         const launcher = fs.readFileSync('dist/streamrelay-launch','utf8')
             .replace('base=/etc/streamrelay', 'base="'+base+'"')
+            .replace('conf=/etc/config/streamrelay','conf="'+config+'"')
             .replace('runtime=/var/run/streamrelay','runtime="'+runtime+'"')
             .replace('relay=/usr/bin/streamrelay','relay="'+d+'/backend"');
         const file=path.join(d,'launcher');
@@ -344,8 +363,10 @@ function checkLauncher() {
         assert.match(defaults,/option enabled '0'/);
         const rpc=fs.readFileSync('dist/streamrelay-rpc','utf8');
         const acl=JSON.parse(fs.readFileSync('dist/luci-app-streamrelay.json','utf8'));
-        assert(rpc.includes('LC_ALL=C awk'), 'hex decoding must be byte-oriented in any router locale');
-        assert.match(rpc, /call:key_access\)[\s\S]*hexdump/);
+        assert(launcher.includes('LC_ALL=C awk'), 'hex decoding must be byte-oriented in any router locale');
+        assert.match(rpc, /call:key_access\)[\s\S]*--key-hex/);
+        assert(!('uci' in acl['luci-app-streamrelay'].read));
+        assert.deepEqual(acl['luci-app-streamrelay'].write.uci.streamrelay,['read','write']);
         assert(acl['luci-app-streamrelay'].write.ubus.streamrelay.includes('key_access'));
         assert(!acl['luci-app-streamrelay'].read.ubus.streamrelay.includes('key_access'));
         assert(!acl['luci-app-streamrelay'].write.ubus.streamrelay.includes('retune'));
@@ -355,4 +376,4 @@ function checkLauncher() {
         fs.rmSync(d,{recursive:true,force:true});
     }
 }
-(async()=>{checkLauncher();await check(0);await check(2,chinese,true);await check(0,english,true);await check(2,english)})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{checkLauncher();await check(0,chinese,true);await check(2,chinese,true);await check(0,english,true);await check(2,english)})().catch(e=>{console.error(e);process.exitCode=1});

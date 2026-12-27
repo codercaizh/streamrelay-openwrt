@@ -2,27 +2,88 @@
 # Only explicitly supported settings come from UCI.
 set -eu
 base=/etc/streamrelay
+conf=/etc/config/streamrelay
+umask 077
+
+valid_hex() {
+    case "$1" in ''|*[!0-9a-f]*) return 1;; esac
+    [ "${#1}" = 64 ]
+}
+
+legacy_hex() {
+    local old="$base/key"
+    case "$1" in
+        '') ;;
+        *[!a-zA-Z0-9]*) return 1;;
+        ??????) old="$base/.key.$1";;
+        *) return 1;;
+    esac
+    [ -f "$old" ] && [ -r "$old" ] || return 1
+    [ "$(wc -c <"$old" | tr -d '[:space:]')" = 32 ] || return 1
+    LC_ALL=C hexdump -v -e '1/1 "%02x"' "$old"
+}
+
+get_hex() {
+    local hex
+    if hex="$(uci -q get streamrelay.main.key_hex)"; then
+        valid_hex "$hex" || return 1
+        printf '%s\n' "$hex"
+    else
+        legacy_hex "$(uci -q get streamrelay.main.key_slot || :)"
+    fi
+}
+
+# Migrate a snapshot of the committed file, never a LuCI save delta.
+# The package name is unique to avoid importing the global UCI CLI delta.
+# Keep an existing slot reference for downgrade until the user rotates the key.
+migrate() (
+    local work snapshot pkg hex slot
+    [ -f "$conf" ] || return 0
+    chmod 600 "$conf" || return 1
+    work="$(mktemp -d "${conf%/*}/.streamrelay-migrate.XXXXXX")" || return 1
+    trap 'rm -rf "$work"' EXIT
+    trap 'exit 1' HUP INT TERM
+    snapshot="$work/original"
+    pkg="streamrelay_migrate_${work##*.}"
+    cat "$conf" >"$snapshot" || return 1
+    cp "$snapshot" "$work/$pkg" || return 1
+    if hex="$(uci -q -c "$work" -t "$work/delta" get "$pkg.main.key_hex")"; then
+        valid_hex "$hex"
+        return $?
+    fi
+    slot="$(uci -q -c "$work" -t "$work/delta" get "$pkg.main.key_slot" || :)"
+    hex="$(legacy_hex "$slot")" || return 1
+    valid_hex "$hex" || return 1
+    mkdir "$work/delta" "$work/verify" || return 1
+    (
+        printf "set %s.main.key_hex='%s'\n" "$pkg" "$hex"
+        printf 'commit %s\n' "$pkg"
+    ) | uci -q -c "$work" -t "$work/delta" batch >/dev/null 2>&1 || return 1
+    # UCI batch may not return an error for all failed commands.
+    [ "$(uci -q -c "$work" -t "$work/verify" get "$pkg.main.key_hex")" = "$hex" ] || return 1
+    # Never overwrite a config changed by another writer during migration.
+    cmp -s "$snapshot" "$conf" || return 1
+    chmod 600 "$work/$pkg" || return 1
+    mv -f "$work/$pkg" "$conf"
+)
 get() { local val; val="$(uci -q get "streamrelay.main.$1")" && [ -n "$val" ] && printf '%s\n' "$val" || printf '%s\n' "$2"; }
 num() {
 	case "$1" in ''|*[!0-9]*|0?*) return 1;; esac
 	[ "${#1}" -le 5 ] && [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]
 }
+case "${1:-}" in
+    --key-hex) get_hex; exit;;
+    --migrate-key) migrate; exit;;
+esac
 if ! role="$(uci -q get streamrelay.main.role)"; then
     role=receiver
 fi
 case "$role" in source|receiver) ;; *) echo 'StreamRelay: invalid role' >&2; exit 1;; esac
 if [ "${1:-}" = --role ]; then printf '%s\n' "$role"; exit 0; fi
 [ "$(get enabled 0)" = 1 ] || { echo 'StreamRelay: disabled in UCI' >&2; exit 1; }
-slot="$(get key_slot '')"
-key="$base/key"
-if [ -n "$slot" ]; then
-    case "$slot" in *[!a-zA-Z0-9]*) exit 1;; esac
-    [ "${#slot}" = 6 ] || exit 1
-    key="$base/.key.$slot"
-fi
+hex="$(get_hex)" && valid_hex "$hex" || { echo 'StreamRelay: missing or invalid shared key' >&2; exit 1; }
 runtime=/var/run/streamrelay
 relay=/usr/bin/streamrelay
-[ -r "$key" ] || exit 1
 case "$role" in
 	source)
 		buf="$(get buffer_mib 32)"
@@ -54,7 +115,6 @@ case "$role" in
 		;;
 	*) echo 'StreamRelay: missing or invalid role' >&2; exit 1;;
 esac
-[ "$(wc -c <"$key" | tr -d '[:space:]')" = 32 ] || exit 1
 [ -x "$relay" ] || exit 1
 if [ "$role" = source ]; then
     src="$(get source_playlist '')"
@@ -65,6 +125,28 @@ if [ "$role" = source ]; then
 fi
 set -- "$@" -stats "$runtime/status.json"
 if [ "${STREAMRELAY_CONFIG_CHECK:-0}" = 1 ]; then exit 0; fi
-umask 077
+chmod 600 "$conf"
+# A successful start is also a fallback migration path for restored configs.
+if ! uci -q get streamrelay.main.key_hex >/dev/null; then
+    migrate || { echo 'StreamRelay: could not migrate the shared key' >&2; exit 1; }
+    hex="$(get_hex)" && valid_hex "$hex" || exit 1
+fi
 mkdir -p "$runtime"
-exec "$relay" "$@" -key "$key"
+chmod 700 "$runtime"
+key="$(mktemp "$runtime/.key.XXXXXX")"
+trap 'rm -f "$key"' EXIT
+trap 'exit 1' HUP INT TERM
+printf '%s\n' "$hex" | LC_ALL=C awk '
+    { digits="0123456789abcdef"; for(i=1;i<=64;i+=2)
+      printf "%c",(index(digits,substr($0,i,1))-1)*16+index(digits,substr($0,i+1,1))-1 }
+' >"$key"
+unset hex
+[ "$(wc -c <"$key" | tr -d '[:space:]')" = 32 ]
+chmod 600 "$key"
+# Only inherit an anonymous, read-only file descriptor; no raw key remains at
+# a path, or appears in the relay's arguments.
+{
+    rm -f "$key"
+    trap - EXIT HUP INT TERM
+    exec "$relay" "$@" -key /proc/self/fd/3
+} 3<"$key"

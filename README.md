@@ -32,7 +32,7 @@ Allow the receiver to reach the source’s UDP port. Keep the receiver’s HTTP 
 
 ### Firmware upgrades
 
-Install the updated core package before upgrading the firmware. When you keep settings, OpenWrt preserves StreamRelay's UCI configuration and shared key (including keys created in LuCI). Before upgrading, use `sysupgrade -l | grep streamrelay` to confirm both the configuration and key path appear. Keep any backup private: it contains the key. A reset or `sysupgrade -n` does not preserve it. If the new firmware does not include StreamRelay, reinstall both packages after upgrading.
+The updated core package stores the shared key as a 64-character hexadecimal `key_hex` option in the root-only UCI file `/etc/config/streamrelay` (mode `0600`). Previously saved keys are migrated automatically on package installation or service startup. Old key files remain available for restoring an older configuration. When you keep settings during an upgrade, the UCI file and any retained legacy files are backed up. Inspect the list with `sysupgrade -l | grep streamrelay` and keep the backup private: the hexadecimal key is not encrypted. A reset or `sysupgrade -n` does not preserve settings. If the new firmware does not include StreamRelay, reinstall both packages after upgrading.
 
 ## What the settings do
 
